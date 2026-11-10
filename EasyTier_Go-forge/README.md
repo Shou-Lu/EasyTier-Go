@@ -180,6 +180,7 @@ use_smoltcp = true
   - 移除全局数字过滤，默认允许任意字符；
   - 数字过滤改为显式开关 `setNumericOnly(boolean)`，只有"虚拟端口"字段开启；
   - Forge 端改用 `EditBox#setFilter` 实现，粘贴、拖入文本等路径同样遵守各自字段的限制；
+  - Forge 端默认过滤器显式设为全字符通过，`setNumericOnly(false)` 也会恢复为全字符，不会写入 `null` 过滤器；
   - Fabric 端不再重写 `write(String)`，改用 `setTextPredicate`，避免再次误伤所有字段。
 - **验证**：网络名称、中继服务器、网络密码、网卡名可输入字母、数字、中文及常见符号；虚拟端口仍只接受 0-9。
 

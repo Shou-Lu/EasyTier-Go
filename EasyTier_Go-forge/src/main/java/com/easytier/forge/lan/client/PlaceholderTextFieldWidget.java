@@ -5,6 +5,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
+import java.util.function.Predicate;
+
 /**
  * 带淡灰色提示文字的输入框
  *
@@ -15,6 +17,9 @@ import net.minecraft.network.chat.Component;
 public class PlaceholderTextFieldWidget extends EditBox {
 
     private static final int PLACEHOLDER_COLOR = 0x808080;
+    private static final Predicate<String> ANY_TEXT = value -> true;
+    private static final Predicate<String> DIGITS_ONLY = value -> value.matches("[0-9]*");
+
     private final Font fontRef;
     private Component placeholderText;
     private boolean numericOnly = false;
@@ -22,6 +27,8 @@ public class PlaceholderTextFieldWidget extends EditBox {
     public PlaceholderTextFieldWidget(Font font, int x, int y, int width, int height, Component text) {
         super(font, x, y, width, height, text);
         this.fontRef = font;
+        // 显式声明默认过滤器，文本字段始终接受字母、中文和符号
+        this.setFilter(ANY_TEXT);
     }
 
     public void setPlaceholder(Component placeholder) {
@@ -33,7 +40,7 @@ public class PlaceholderTextFieldWidget extends EditBox {
      */
     public void setNumericOnly(boolean numericOnly) {
         this.numericOnly = numericOnly;
-        this.setFilter(numericOnly ? value -> value.matches("[0-9]*") : null);
+        this.setFilter(numericOnly ? DIGITS_ONLY : ANY_TEXT);
     }
 
     public boolean isNumericOnly() {

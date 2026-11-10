@@ -47,7 +47,7 @@ Forge 1.0.3 的编译产物核对结果为：`setNumericOnly(true)` 只作用于
 
 - 删除 `insertText` 重写；
 - 改用 `EditBox#setFilter(Predicate<String>)`，所有写入路径统一遵循字段过滤；
-- 默认 `filter = null`（不限制），仅虚拟端口设置 `[0-9]*`；
+- 默认使用 `value -> true` 全字符通过，仅虚拟端口设置 `[0-9]*`；`setNumericOnly(false)` 也不会传入 `null` 过滤器，避免潜在 NPE；
 - 保留 `isNumericOnly()` 便于后续界面逻辑判断。
 
 ## 4. 修复验证
@@ -91,3 +91,10 @@ Forge 1.0.3 的编译产物核对结果为：`setNumericOnly(true)` 只作用于
 - `easytier_go-forge-1.0.4.jar` / `easytier-go-fabric-1.0.4.jar`
 - 对应 `-sources.jar` 与 `-source.zip`
 - 校验值见 `SHA256SUMS.txt`
+
+## 8. 复审补充（2026-11-10）
+
+- 复审发现 `setNumericOnly(false)` 会把 `null` 传给 `EditBox#setFilter`，存在潜在 NPE；已改为始终传入有效谓词（`value -> true` / `[0-9]*`）。
+- 重新执行 `gradlew clean build`，构建成功；`javap` 确认 `PlaceholderTextFieldWidget` 不再重写 `insertText`/`write`，仅保留 `setFilter` 数字谓词。
+- 全仓库检索确认只有 `virtualPortField` 调用 `setNumericOnly(true)`，网络名称、中继服务器、网络密码、网卡名均使用默认全字符过滤器。
+- 重新计算 V1.0.4 Forge 产物 SHA-256，已更新 `SHA256SUMS.txt`。
