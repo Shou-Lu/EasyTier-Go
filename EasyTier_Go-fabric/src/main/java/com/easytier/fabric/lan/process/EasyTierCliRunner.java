@@ -38,6 +38,7 @@ public class EasyTierCliRunner {
      * 只保存在内存中，不写入 TOML 配置、active.json 或其他数据文件。
      */
     private static volatile String globalVirtualIp;
+    private static volatile java.util.Set<String> globalPeerIps = java.util.Collections.emptySet();
 
     public EasyTierCliRunner(Path cliBinary, LogManager logManager) {
         this.cliBinary = cliBinary;
@@ -60,10 +61,19 @@ public class EasyTierCliRunner {
     }
 
     /**
+     * 最近一次 peer 查询得到的虚拟 IPv4 集合（本机 + 所有对等节点）。
+     * 由 getVirtualIp() 在后台刷新，界面/连接路径直接读取，不阻塞。
+     */
+    public static java.util.Set<String> getGlobalPeerIps() {
+        return globalPeerIps;
+    }
+
+    /**
      * 清空全局虚拟 IP（停止 EasyTier 时调用）
      */
     public static void clearGlobalVirtualIp() {
         globalVirtualIp = null;
+        globalPeerIps = java.util.Collections.emptySet();
     }
 
     /**
@@ -77,7 +87,16 @@ public class EasyTierCliRunner {
      * 执行 easytier-cli peer，返回原始输出
      */
     public String peer() {
-        return run("peer");
+        String output = run("peer");
+        java.util.Set<String> ips = extractPeerIps(output);
+        if (!ips.isEmpty()) {
+            globalPeerIps = ips;
+            String local = extractVirtualIp(output);
+            if (local != null) {
+                globalVirtualIp = local;
+            }
+        }
+        return output;
     }
 
     /**
@@ -99,8 +118,17 @@ public class EasyTierCliRunner {
      * 封装: easytier-cli port-forward add <proto> 0.0.0.0:<bindPort> <virtualIp>:<mcPort>
      */
     public String portForwardAdd(String protocol, int bindPort, String virtualIp, int mcPort) {
+        return portForwardAdd(protocol, "0.0.0.0", bindPort, virtualIp, mcPort);
+    }
+
+    /**
+     * 添加端口转发（可指定宿主监听地址）
+     * 封装: easytier-cli port-forward add <proto> <bindHost>:<bindPort> <virtualIp>:<dstPort>
+     */
+    public String portForwardAdd(String protocol, String bindHost, int bindPort,
+                                 String virtualIp, int dstPort) {
         return run("port-forward", "add", protocol,
-                "0.0.0.0:" + bindPort, virtualIp + ":" + mcPort);
+                bindHost + ":" + bindPort, virtualIp + ":" + dstPort);
     }
 
     /**
@@ -108,7 +136,14 @@ public class EasyTierCliRunner {
      * 封装: easytier-cli port-forward remove <proto> 0.0.0.0:<bindPort>
      */
     public String portForwardRemove(String protocol, int bindPort) {
-        return run("port-forward", "remove", protocol, "0.0.0.0:" + bindPort);
+        return portForwardRemove(protocol, "0.0.0.0", bindPort);
+    }
+
+    /**
+     * 移除端口转发（可指定宿主监听地址）
+     */
+    public String portForwardRemove(String protocol, String bindHost, int bindPort) {
+        return run("port-forward", "remove", protocol, bindHost + ":" + bindPort);
     }
 
     /**
@@ -218,12 +253,35 @@ public class EasyTierCliRunner {
     }
 
     /**
+     * 从 peer 表格输出中提取所有虚拟 IPv4（本机与所有对等节点）。
+     * 用于判断用户输入的服务器地址是否属于当前 EasyTier 虚拟网络。
+     */
+    public static java.util.Set<String> extractPeerIps(String peerOutput) {
+        java.util.Set<String> result = new java.util.LinkedHashSet<>();
+        if (peerOutput == null || peerOutput.isBlank()
+                || peerOutput.startsWith("错误") || peerOutput.startsWith("Error")) {
+            return result;
+        }
+        for (String rawLine : peerOutput.split("\\R")) {
+            for (String cell : splitPeerRow(rawLine)) {
+                String ip = normalizeIpv4(cell);
+                if (ip != null) {
+                    result.add(ip);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
      * 获取当前虚拟 IP（以 easytier-cli peer 输出为基准，并写入全局内存缓存）
      */
     public String getVirtualIp() {
-        String ip = extractVirtualIp(peer());
+        String peerOutput = peer();
+        String ip = extractVirtualIp(peerOutput);
         if (ip != null) {
             globalVirtualIp = ip;
+            globalPeerIps = extractPeerIps(peerOutput);
             return ip;
         }
         // peer 暂时不可用时返回上一次成功解析的结果（仍在内存中）

@@ -36,6 +36,8 @@ public class EasyTierService {
     private volatile String currentConfigFile = "";
     private volatile String currentInstanceId = "";
     private volatile int peerCount = -1;
+    private volatile TomlConfig lastSettings;
+    private volatile String lastVirtualPort = "25565";
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "easytier-worker");
         t.setDaemon(true);
@@ -113,6 +115,74 @@ public class EasyTierService {
         this.peerCount = count;
     }
 
+    public java.util.concurrent.ExecutorService getExecutor() {
+        return executor;
+    }
+
+    public String getLastVirtualPort() {
+        return lastVirtualPort;
+    }
+
+    /**
+     * 记住最近一次使用的 EasyTier 配置，供"自动连接"和客户端隧道复用。
+     */
+    public void rememberSettings(String networkName, String relayServer,
+                                 String networkSecret, String devName) {
+        if (networkName == null || networkName.trim().isEmpty()) {
+            return;
+        }
+        TomlConfig cfg = new TomlConfig();
+        cfg.setNetworkName(networkName.trim());
+        cfg.setInstanceName(networkName.trim());
+        cfg.setRelayServer(relayServer != null ? relayServer.trim() : "");
+        cfg.setNetworkSecret(networkSecret != null ? networkSecret.trim() : "");
+        cfg.setDevName(devName != null && !devName.trim().isEmpty() ? devName.trim() : "et_forge");
+        cfg.setDhcp(true);
+        this.lastSettings = cfg;
+    }
+
+    public void rememberVirtualPort(String virtualPort) {
+        if (virtualPort == null) {
+            return;
+        }
+        String port = virtualPort.trim();
+        if (!port.isEmpty()) {
+            this.lastVirtualPort = port;
+        }
+    }
+
+    /**
+     * 获取可供自动连接使用的配置：
+     * 1. 本次游戏内最近使用/保存的配置；
+     * 2. active.json 指向的配置；
+     * 3. 唯一的一份本地配置。
+     */
+    public TomlConfig getPreferredSettings() {
+        TomlConfig remembered = lastSettings;
+        if (remembered != null) {
+            return remembered;
+        }
+        try {
+            ConfigManager.ActiveConfig active = configManager.readActive();
+            if (active != null && active.network_name != null && !active.network_name.isEmpty()) {
+                TomlConfig cfg = configManager.loadConfig(active.network_name);
+                if (cfg != null && !cfg.isCorrupted()) {
+                    return cfg;
+                }
+            }
+            java.util.List<String> names = configManager.listNetworkNames();
+            if (names.size() == 1) {
+                TomlConfig cfg = configManager.loadConfig(names.get(0));
+                if (cfg != null && !cfg.isCorrupted()) {
+                    return cfg;
+                }
+            }
+        } catch (Exception ignored) {
+            // 读取失败时交给调用方提示用户手动配置
+        }
+        return null;
+    }
+
     public long getProcessPid() {
         return processManager.getPid();
     }
@@ -142,6 +212,22 @@ public class EasyTierService {
                 }
             } catch (Exception e) {
                 // 忽略
+            }
+        });
+    }
+
+    /**
+     * 后台刷新对等节点/虚拟 IP 缓存，供客户端连接判断使用（不阻塞界面）。
+     */
+    public void refreshPeerIpsAsync() {
+        if (!processManager.isRunning()) {
+            return;
+        }
+        executor.submit(() -> {
+            try {
+                processManager.getCliRunner().peer();
+            } catch (Exception ignored) {
+                // 忽略刷新失败
             }
         });
     }
@@ -202,6 +288,7 @@ public class EasyTierService {
         }
 
         logManager.info("开始启动流程: network=" + networkName + ", relay=" + relayServer);
+        rememberSettings(networkName, relayServer, networkSecret, devName);
 
         TomlConfig config;
         boolean fileExists = configManager.configExists(networkName);

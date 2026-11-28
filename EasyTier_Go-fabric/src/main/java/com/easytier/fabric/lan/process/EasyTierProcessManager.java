@@ -347,20 +347,33 @@ public class EasyTierProcessManager {
      * 添加端口转发规则
      */
     public boolean addPortForward(String protocol, int bindPort, String virtualIp, int mcPort) {
+        return addPortForward(protocol, "0.0.0.0", bindPort, virtualIp, mcPort);
+    }
+
+    /**
+     * 添加端口转发规则（可指定宿主监听地址）
+     */
+    public boolean addPortForward(String protocol, String bindHost, int bindPort,
+                                  String virtualIp, int dstPort) {
         if (!isRunning()) {
             logManager.error("EasyTier 未运行，无法添加端口转发");
             return false;
         }
-        String result = cliRunner.portForwardAdd(protocol, bindPort, virtualIp, mcPort);
+        String result = cliRunner.portForwardAdd(protocol, bindHost, bindPort, virtualIp, dstPort);
         logManager.info("端口转发添加结果: " + result);
 
         // 检查是否成功（EasyTier CLI 成功时通常无输出或返回 OK）
-        boolean success = !result.startsWith("错误") && !result.toLowerCase().contains("fail");
+        String lower = result.toLowerCase();
+        boolean success = !result.startsWith("错误")
+                && !result.startsWith("CLI 命令退出码")
+                && !lower.contains("fail")
+                && !lower.contains("error");
         if (success) {
-            activePortForwards.removeIf(r -> r.protocol.equals(protocol) && r.bindPort == bindPort);
-            activePortForwards.add(new PortForwardRule(protocol, bindPort, virtualIp, mcPort));
-            logManager.info("端口转发已添加: " + protocol + " 0.0.0.0:" + bindPort
-                    + " -> " + virtualIp + ":" + mcPort);
+            activePortForwards.removeIf(r -> r.protocol.equals(protocol)
+                    && r.bindHost.equals(bindHost) && r.bindPort == bindPort);
+            activePortForwards.add(new PortForwardRule(protocol, bindHost, bindPort, virtualIp, dstPort));
+            logManager.info("端口转发已添加: " + protocol + " " + bindHost + ":" + bindPort
+                    + " -> " + virtualIp + ":" + dstPort);
         }
         return success;
     }
@@ -369,11 +382,23 @@ public class EasyTierProcessManager {
      * 移除端口转发规则
      */
     public boolean removePortForward(String protocol, int bindPort) {
-        String result = cliRunner.portForwardRemove(protocol, bindPort);
+        return removePortForward(protocol, "0.0.0.0", bindPort);
+    }
+
+    /**
+     * 移除端口转发规则（可指定宿主监听地址）
+     */
+    public boolean removePortForward(String protocol, String bindHost, int bindPort) {
+        String result = cliRunner.portForwardRemove(protocol, bindHost, bindPort);
         logManager.info("端口转发移除结果: " + result);
-        boolean success = !result.startsWith("错误") && !result.toLowerCase().contains("fail");
+        String lower = result.toLowerCase();
+        boolean success = !result.startsWith("错误")
+                && !result.startsWith("CLI 命令退出码")
+                && !lower.contains("fail")
+                && !lower.contains("error");
         if (success) {
-            activePortForwards.removeIf(r -> r.protocol.equals(protocol) && r.bindPort == bindPort);
+            activePortForwards.removeIf(r -> r.protocol.equals(protocol)
+                    && r.bindHost.equals(bindHost) && r.bindPort == bindPort);
         }
         return success;
     }
@@ -384,7 +409,7 @@ public class EasyTierProcessManager {
     private void cleanupPortForwards() {
         for (PortForwardRule rule : new ArrayList<>(activePortForwards)) {
             try {
-                cliRunner.portForwardRemove(rule.protocol, rule.bindPort);
+                cliRunner.portForwardRemove(rule.protocol, rule.bindHost, rule.bindPort);
             } catch (Exception ignored) {
             }
         }
@@ -410,12 +435,19 @@ public class EasyTierProcessManager {
      */
     public static class PortForwardRule {
         public final String protocol;
+        public final String bindHost;
         public final int bindPort;
         public final String virtualIp;
         public final int mcPort;
 
         public PortForwardRule(String protocol, int bindPort, String virtualIp, int mcPort) {
+            this(protocol, "0.0.0.0", bindPort, virtualIp, mcPort);
+        }
+
+        public PortForwardRule(String protocol, String bindHost, int bindPort,
+                               String virtualIp, int mcPort) {
             this.protocol = protocol;
+            this.bindHost = bindHost;
             this.bindPort = bindPort;
             this.virtualIp = virtualIp;
             this.mcPort = mcPort;

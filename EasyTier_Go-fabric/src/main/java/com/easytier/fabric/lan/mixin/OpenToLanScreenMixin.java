@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 在"对局域网开放"界面中注入 EasyTier 联机配置按钮
- * 位置：创建局域网世界 和 取消 按钮中间
+ * 位置：单独一行，放在"创建局域网世界/取消"按钮正上方，避免多按钮挤压重叠
  */
 @Mixin(OpenToLanScreen.class)
 public abstract class OpenToLanScreenMixin extends Screen {
@@ -31,44 +31,20 @@ public abstract class OpenToLanScreenMixin extends Screen {
         }
 
         int centerX = this.width / 2;
-        int buttonY = this.height - 28;
 
-        // 原生布局：创建局域网世界 [centerX-155, w150]，取消 [centerX+5, w150]
-        // 重新排布为三按钮：创建局域网世界 | EasyTier | 取消，窄屏时自动收缩
-        int gap = 5;
-        int totalW = Math.min(350, Math.max(240, this.width - 20));
-        int midW = Math.min(60, Math.max(40, totalW / 5));
-        int btnW = Math.max(40, (totalW - midW - gap * 2) / 2);
-        totalW = btnW * 2 + midW + gap * 2;
-        int startX = centerX - totalW / 2;
+        // 原生"创建局域网世界/取消"按钮位于 height-28，保持不动。
+        // EasyTier 单独占一行放在它们上方，窄屏也不会互相覆盖。
+        int btnW = Math.min(200, Math.max(120, this.width - 40));
+        int buttonY = Math.max(4, this.height - 52);
 
-        int createX = startX;
-        int easyTierX = startX + btnW + gap;
-        int cancelX = startX + btnW + gap + midW + gap;
-
-        // 遍历已有按钮，调整位置
-        for (var child : this.children()) {
-            if (child instanceof ClickableWidget widget) {
-                String msg = widget.getMessage().getString();
-                if (msg.contains("创建局域网世界") || msg.contains("Open to LAN") || msg.contains("对外开放")) {
-                    widget.setX(createX);
-                    widget.setWidth(btnW);
-                } else if (msg.equals("取消") || msg.equals("Cancel")) {
-                    widget.setX(cancelX);
-                    widget.setWidth(btnW);
-                }
-            }
-        }
-
-        // EasyTier 按钮放在中间
         ButtonWidget easyTierButton = ButtonWidget.builder(
-                        Text.literal("EasyTier"),
+                        Text.literal("EasyTier 联机配置"),
                         btn -> {
                             if (this.client != null) {
                                 this.client.setScreen(new EasyTierConfigScreen(this));
                             }
                         })
-                .dimensions(easyTierX, buttonY, midW, 20)
+                .dimensions(centerX - btnW / 2, buttonY, btnW, 20)
                 .build();
 
         this.addDrawableChild(easyTierButton);

@@ -9,9 +9,9 @@
   ],
   "contact": {
     "homepage": "https://modrinth.com/project/easytier-go",
-    "sources": "https://github.com/Shou-Lu/EasyTier-Go",
+    "sources": "https://github.com/Shou-Lu/Easytier-Go",
     "modrinth": "https://modrinth.com/project/easytier-go",
-    "github": "https://github.com/Shou-Lu/EasyTier-Go"
+    "github": "https://github.com/Shou-Lu/Easytier-Go"
   },
   "license": "MIT",
   "icon": "assets/easytier-go/icon.png",

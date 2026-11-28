@@ -211,11 +211,10 @@ public class EasyTierConfigScreen extends Screen {
         int btnY1 = this.height - BTN_ROW_H * 2 - fGap * 2 - 2;
         int btnY2 = this.height - BTN_ROW_H - fGap - 2;
 
-        int fullW = this.width - MARGIN * 2;
-        int btnW4 = (fullW - fGap * 3) / 4;
-        if (btnW4 < 60) btnW4 = 60;
-        int btnW5 = (fullW - fGap * 4) / 5;
-        if (btnW5 < 50) btnW5 = 50;
+        int fullW = Math.max(120, this.width - MARGIN * 2);
+        // 不设最小宽度，避免窄窗口下按钮总宽度超过屏幕而互相覆盖
+        int btnW4 = Math.max(20, (fullW - fGap * 3) / 4);
+        int btnW5 = Math.max(16, (fullW - fGap * 4) / 5);
         int bx = MARGIN;
         startButton = addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, "启动", btn -> onToggleStartStop());
         bx += btnW4 + fGap;
@@ -276,6 +275,8 @@ public class EasyTierConfigScreen extends Screen {
             networkSecretField.setValue(latest.getNetworkSecret() != null ? latest.getNetworkSecret() : "");
             devNameField.setValue(latest.getDevName() != null ? latest.getDevName() : "et_forge");
             currentInstanceId = latest.getInstanceId() != null ? latest.getInstanceId() : TomlConfig.generateInstanceId();
+            service.rememberSettings(latest.getNetworkName(), latest.getRelayServer(),
+                    latest.getNetworkSecret(), latest.getDevName());
             appendLog("[INFO] 已加载配置: " + name);
         } else {
             networkNameField.setValue(name);
@@ -348,6 +349,8 @@ public class EasyTierConfigScreen extends Screen {
         String devName = devNameField.getValue().trim();
         final String vPortText = virtualPortField != null ? virtualPortField.getValue().trim() : "";
         final boolean portForwardRequested = portForwardToggle != null && portForwardToggle.getValue();
+        service.rememberSettings(name, relay, secret, devName);
+        service.rememberVirtualPort(vPortText);
 
         appendLog("[INFO] 正在启动 EasyTier（异步）...");
         startButton.active = false;
@@ -580,6 +583,10 @@ public class EasyTierConfigScreen extends Screen {
         }
         TomlConfig config = buildConfigFromUi();
         if (service.getConfigManager().saveConfig(config)) {
+            service.rememberSettings(config.getNetworkName(), config.getRelayServer(),
+                    config.getNetworkSecret(), config.getDevName());
+            service.rememberVirtualPort(virtualPortField != null
+                    ? virtualPortField.getValue().trim() : "");
             appendLog("[INFO] 已保存配置: " + config.toFileName());
             refreshConfigList();
             selectedNetwork = name;

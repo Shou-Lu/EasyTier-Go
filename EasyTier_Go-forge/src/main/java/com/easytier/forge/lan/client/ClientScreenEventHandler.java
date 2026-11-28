@@ -2,6 +2,7 @@ package com.easytier.forge.lan.client;
 
 import com.easytier.forge.lan.EasyTierForgeLan;
 import com.easytier.forge.lan.EasyTierService;
+import com.easytier.forge.lan.config.TomlConfig;
 import com.easytier.forge.lan.platform.PlatformDetector;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -9,20 +10,24 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ShareToLanScreen;
 import net.minecraft.client.gui.screens.EditServerScreen;
 import net.minecraft.client.gui.screens.DirectJoinServerScreen;
-import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -32,44 +37,46 @@ import java.util.List;
 @OnlyIn(Dist.CLIENT)
 public class ClientScreenEventHandler {
 
-    private Button multiplayerStatusButton;
-    private EasyTierService multiplayerService;
-    private int statusUpdateCounter = 0;
+    private int peerRefreshCounter = 0;
+    private Screen pauseScreen;
+    private Button pauseEasyTierButton;
+    private AbstractWidget pauseQuitButton;
 
-    /**
-     * 多人游戏界面右上角状态按钮：定期刷新运行状态
-     */
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
-        if (multiplayerStatusButton == null || multiplayerService == null) {
-            return;
-        }
-        if (!(Minecraft.getInstance().screen instanceof JoinMultiplayerScreen)) {
-            multiplayerStatusButton = null;
-            multiplayerService = null;
-            return;
-        }
-        statusUpdateCounter++;
-        if (statusUpdateCounter >= 20) {
-            statusUpdateCounter = 0;
-            multiplayerStatusButton.setMessage(Component.literal(buildStatusLabel(multiplayerService)));
+        // 部分整合包 UI 模组会在渲染/布局阶段移动自定义按钮，这里持续校正 EasyTier 按钮位置
+        Minecraft mc = Minecraft.getInstance();
+        repositionPauseButton(mc.screen);
+        peerRefreshCounter++;
+        if (peerRefreshCounter >= 100) {
+            peerRefreshCounter = 0;
+            try {
+                EasyTierService.getInstance().refreshPeerIpsAsync();
+            } catch (Exception ignored) {
+            }
         }
     }
 
-    private String buildStatusLabel(EasyTierService service) {
-        if (service == null) {
-            return "EasyTier";
-        }
-        if (service.isStartPending()) {
-            return "EasyTier: 启动中";
-        }
-        return service.isRunning() ? "EasyTier: 运行中" : "EasyTier: 已停止";
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onScreenRenderPre(ScreenEvent.Render.Pre event) {
+        repositionPauseButton(event.getScreen());
     }
 
-    @SubscribeEvent
+    private void repositionPauseButton(Screen screen) {
+        if (screen == null || screen != pauseScreen
+                || pauseEasyTierButton == null || pauseQuitButton == null) {
+            return;
+        }
+        int targetY = pauseQuitButton.getY() + pauseQuitButton.getHeight() + 4;
+        if (pauseEasyTierButton.getY() != targetY) {
+            pauseEasyTierButton.setY(targetY);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onScreenInit(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
         PlatformDetector.detect();
@@ -85,39 +92,47 @@ public class ClientScreenEventHandler {
             injectDirectConnectScreen(screen, event);
         } else if (screen instanceof ShareToLanScreen) {
             injectOpenToLanScreen(screen, event);
-        } else if (screen instanceof JoinMultiplayerScreen) {
-            injectMultiplayerScreen(screen, event);
         }
+        // 多人游戏主界面不再显示 EasyTier 状态按钮（右上角多余入口已移除）
     }
 
     private void injectPauseScreen(Screen screen, ScreenEvent.Init.Post event) {
         int centerX = screen.width / 2;
 
-        // 找到最下面的按钮（保存并退回），将EasyTier按钮放在它上面
-        int quitButtonY = -1;
-        int modButtonY = -1;
-        int shift = 24;
-        for (var child : screen.children()) {
-            if (child instanceof AbstractWidget widget) {
-                String msg = widget.getMessage().getString();
-                if (msg.contains("保存并退回") || msg.contains("退回到标题")
-                        || msg.contains("Save and Quit") || msg.contains("退出游戏")) {
-                    quitButtonY = widget.getY();
-                    widget.setY(quitButtonY + shift);
-                }
-                if (msg.equals("Mod") || msg.equals("模组")) {
-                    modButtonY = widget.getY();
-                }
+        // 递归收集按钮：部分整合包 UI 模组会把按钮放进容器，只遍历 screen.children() 会漏掉
+        List<AbstractWidget> widgets = new ArrayList<>();
+        collectWidgets(screen, widgets);
+
+        // 找到"保存并退出"按钮，将 EasyTier 按钮作为其附属入口放在正下方
+        AbstractWidget quitButton = null;
+        for (AbstractWidget widget : widgets) {
+            String msg = widget.getMessage().getString();
+            if (msg.contains("保存并退回") || msg.contains("退回到标题")
+                    || msg.contains("Save and Quit")) {
+                quitButton = widget;
             }
         }
 
         int buttonY;
-        if (quitButtonY > 0) {
-            buttonY = quitButtonY;
-        } else if (modButtonY > 0) {
-            buttonY = modButtonY + 24;
+        if (quitButton != null) {
+            int quitBottom = quitButton.getY() + quitButton.getHeight();
+            buttonY = quitBottom + 4;
+            if (buttonY + 20 > screen.height - 4) {
+                buttonY = Math.max(4, screen.height - 24);
+            }
+            // 若退出按钮正下方已有其它模组的按钮，将其整体下移，避免与 EasyTier 按钮重叠
+            for (AbstractWidget widget : widgets) {
+                if (widget == quitButton || widget.getHeight() > 30) {
+                    continue;
+                }
+                int top = widget.getY();
+                int bottom = top + widget.getHeight();
+                if (bottom > buttonY && top < buttonY + 20) {
+                    widget.setY(widget.getY() + 24);
+                }
+            }
         } else {
-            buttonY = screen.height / 4 + 128;
+            buttonY = Math.min(screen.height / 4 + 128, screen.height - 24);
         }
 
         Button easyTierButton = Button.builder(
@@ -131,6 +146,20 @@ public class ClientScreenEventHandler {
                 .build();
 
         event.addListener(easyTierButton);
+        this.pauseScreen = screen;
+        this.pauseEasyTierButton = easyTierButton;
+        this.pauseQuitButton = quitButton;
+    }
+
+    private static void collectWidgets(GuiEventListener element, List<AbstractWidget> out) {
+        if (element instanceof AbstractWidget widget) {
+            out.add(widget);
+        }
+        if (element instanceof ContainerEventHandler container) {
+            for (GuiEventListener child : container.children()) {
+                collectWidgets(child, out);
+            }
+        }
     }
 
     private void injectEditServerScreen(Screen screen, ScreenEvent.Init.Post event) {
@@ -168,13 +197,18 @@ public class ClientScreenEventHandler {
         AbstractWidget doneButton = null;
         AbstractWidget cancelButton = null;
         for (var child : screen.children()) {
+            if (child instanceof EditBox) {
+                continue;
+            }
             if (child instanceof AbstractWidget widget) {
                 String msg = widget.getMessage().getString();
-                if (msg.equals("完成") || msg.equals("Done")) {
+                if (msg.equals("完成") || msg.equals("Done")
+                        || msg.equals("连接") || msg.equals("Connect")
+                        || msg.equals("加入服务器") || msg.equals("Join Server")) {
                     doneButton = widget;
                 } else if (msg.equals("取消") || msg.equals("Cancel")) {
                     cancelButton = widget;
-                } else if (widget.getWidth() > 150) {
+                } else if (msg.contains("资源包") || msg.contains("Resource Pack")) {
                     if (resourcePackButton == null || widget.getY() > resourcePackButton.getY()) {
                         resourcePackButton = widget;
                     }
@@ -182,26 +216,18 @@ public class ClientScreenEventHandler {
             }
         }
 
-        // EasyTier区域总高度：按钮20 + 提示文字10 = 30
-        int easyTierAreaHeight = 30;
-        int offset = easyTierAreaHeight + 4; // 下移完成/取消按钮的距离
-
-        // 把完成按钮和取消按钮下移，为EasyTier区域腾出空间
-        if (doneButton != null) {
-            doneButton.setY(doneButton.getY() + offset);
-        }
-        if (cancelButton != null) {
-            cancelButton.setY(cancelButton.getY() + offset);
-        }
-
-        // 计算EasyTier按钮的Y位置：资源包按钮下面4像素
-        int buttonY;
-        if (resourcePackButton != null) {
-            buttonY = resourcePackButton.getY() + resourcePackButton.getHeight() + 4;
-        } else if (addressField != null) {
-            buttonY = addressField.getY() + addressField.getHeight() + 12;
-        } else {
-            buttonY = screen.height / 4 + 108;
+        // 找到底部"完成/连接"按钮，EasyTier 行必须放在它上方，避免把按钮挤出屏幕
+        int bottomButtonY = doneButton != null ? doneButton.getY() : -1;
+        int anchorBottom = resourcePackButton != null
+                ? resourcePackButton.getY() + resourcePackButton.getHeight()
+                : (addressField != null ? addressField.getY() + addressField.getHeight()
+                : screen.height / 4 + 104);
+        int buttonY = anchorBottom + 4;
+        if (bottomButtonY > 0) {
+            int maxRowY = bottomButtonY - 24;
+            if (buttonY > maxRowY) {
+                buttonY = Math.max(anchorBottom, maxRowY);
+            }
         }
 
         Button easyTierButton = Button.builder(
@@ -218,6 +244,11 @@ public class ClientScreenEventHandler {
         EditBox finalAddressField = addressField;
         String currentAddr = addressField != null ? addressField.getValue().trim() : "";
         boolean autoEnabled = autoConnectConfig.isEnabled(currentAddr);
+        if (autoEnabled && !currentAddr.isEmpty()) {
+            AutoConnectConfig.AutoConnectEntry existingEntry = autoConnectConfig.get(currentAddr);
+            fillAutoConnectEntry(existingEntry);
+            autoConnectConfig.put(currentAddr, existingEntry);
+        }
         CycleButton<Boolean> autoConnectToggle = CycleButton.<Boolean>builder(val ->
                         Component.literal(val ? "开" : "关"))
                 .withValues(List.of(true, false))
@@ -230,83 +261,62 @@ public class ClientScreenEventHandler {
                                 if (!addr.isEmpty()) {
                                     AutoConnectConfig.AutoConnectEntry entry = autoConnectConfig.get(addr);
                                     entry.enabled = val;
+                                    if (val) {
+                                        fillAutoConnectEntry(entry);
+                                    }
                                     autoConnectConfig.put(addr, entry);
                                 }
                             }
                         });
+        autoConnectToggle.setTooltip(Tooltip.create(Component.literal(
+                "开启后连接此服务器时会自动启动 EasyTier，并把虚拟 IP 连接转换到本机端口")));
         event.addListener(autoConnectToggle);
 
-        // 提示文字紧接按钮下方
-        int hintY = buttonY + 20;
-        StringWidget hint = new StringWidget(
-                cx - 100, hintY, 200, 10,
-                Component.literal("开启后连接服务器时自动启动 EasyTier 并转发端口"),
-                screen.getMinecraft().font);
-        event.addListener(hint);
+        // 只有在不挤占底部按钮时才显示提示文字
+        if (bottomButtonY < 0 || buttonY + 34 <= bottomButtonY - 2) {
+            int hintY = buttonY + 24;
+            StringWidget hint = new StringWidget(
+                    cx - 100, hintY, 200, 10,
+                    Component.literal("开启后连接服务器时自动启动 EasyTier 并转发端口"),
+                    screen.getMinecraft().font);
+            event.addListener(hint);
+        }
+    }
+
+    private void fillAutoConnectEntry(AutoConnectConfig.AutoConnectEntry entry) {
+        if (entry.hasNetwork()) {
+            return;
+        }
+        try {
+            TomlConfig preferred = EasyTierService.getInstance().getPreferredSettings();
+            if (preferred != null) {
+                entry.networkName = preferred.getNetworkName();
+                entry.relayServer = preferred.getRelayServer();
+                entry.networkSecret = preferred.getNetworkSecret();
+                entry.devName = preferred.getDevName();
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void injectOpenToLanScreen(Screen screen, ScreenEvent.Init.Post event) {
         int centerX = screen.width / 2;
-        int buttonY = screen.height - 28;
 
-        int btnW = 140;
-        int midW = 60;
-        int gap = 5;
-        int totalW = btnW * 2 + midW + gap * 2;
-        int startX = centerX - totalW / 2;
-
-        int createX = startX;
-        int easyTierX = startX + btnW + gap;
-        int cancelX = startX + btnW + gap + midW + gap;
-
-        for (var child : screen.children()) {
-            if (child instanceof AbstractWidget widget) {
-                String msg = widget.getMessage().getString();
-                if (msg.contains("创建局域网世界") || msg.contains("Open to LAN") || msg.contains("对外开放")) {
-                    widget.setX(createX);
-                    widget.setWidth(btnW);
-                } else if (msg.equals("取消") || msg.equals("Cancel")) {
-                    widget.setX(cancelX);
-                    widget.setWidth(btnW);
-                }
-            }
-        }
+        // 原生"创建局域网世界/取消"按钮位于 height-28，保持不动。
+        // EasyTier 单独占一行放在它们上方，窄屏也不会互相覆盖。
+        int btnW = Math.min(200, Math.max(120, screen.width - 40));
+        int buttonY = Math.max(4, screen.height - 52);
 
         Button easyTierButton = Button.builder(
-                        Component.literal("EasyTier"),
+                        Component.literal("EasyTier 联机配置"),
                         btn -> {
                             if (screen.getMinecraft() != null) {
                                 screen.getMinecraft().setScreen(new EasyTierConfigScreen(screen));
                             }
                         })
-                .bounds(easyTierX, buttonY, midW, 20)
+                .bounds(centerX - btnW / 2, buttonY, btnW, 20)
                 .build();
 
         event.addListener(easyTierButton);
-    }
-
-    private void injectMultiplayerScreen(Screen screen, ScreenEvent.Init.Post event) {
-        int btnW = 90;
-        int btnH = 18;
-        int btnX = screen.width - btnW - 8;
-        int btnY = 6;
-
-        Path configDir = screen.getMinecraft().gameDirectory.toPath().resolve("config").resolve("easytier_go");
-        EasyTierService service = EasyTierService.getInstance(configDir);
-
-        Button easyTierButton = Button.builder(
-                        Component.literal(buildStatusLabel(service)),
-                        btn -> {
-                            if (screen.getMinecraft() != null) {
-                                screen.getMinecraft().setScreen(new EasyTierConfigScreen(screen));
-                            }
-                        })
-                .bounds(btnX, btnY, btnW, btnH)
-                .build();
-        event.addListener(easyTierButton);
-
-        this.multiplayerStatusButton = easyTierButton;
-        this.multiplayerService = service;
-        this.statusUpdateCounter = 0;
     }
 }

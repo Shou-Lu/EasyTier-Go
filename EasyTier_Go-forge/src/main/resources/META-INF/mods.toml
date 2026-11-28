@@ -1,12 +1,13 @@
 modLoader="javafml"
 loaderVersion="[47,)"
 license="MIT"
-issueTrackerURL="https://github.com/EasyTier/Minecraft-Mod/issues"
+issueTrackerURL="https://github.com/Shou-Lu/Easytier-Go/issues"
 
 [[mods]]
 modId="easytier_go"
 version="${version}"
 displayName="EasyTier Go"
+displayURL="https://github.com/Shou-Lu/Easytier-Go"
 authors="EasyTier"
 logoFile="logo.png"
 logoBlur=false

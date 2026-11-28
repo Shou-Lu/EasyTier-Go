@@ -3,6 +3,7 @@ package com.easytier.fabric.lan;
 import com.easytier.fabric.lan.platform.PlatformDetector;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 
 import java.nio.file.Path;
@@ -11,6 +12,8 @@ import java.nio.file.Path;
  * 客户端侧初始化
  */
 public class EasyTierFabricLanClient implements ClientModInitializer {
+
+    private int peerRefreshCounter = 0;
 
     @Override
     public void onInitializeClient() {
@@ -21,6 +24,18 @@ public class EasyTierFabricLanClient implements ClientModInitializer {
         Path gameDir = MinecraftClient.getInstance().runDirectory.toPath().resolve("config").resolve("easytier-go");
         EasyTierService service = EasyTierService.getInstance(gameDir);
         service.getLogManager().info("客户端初始化完成");
+
+        // 定期刷新对等节点缓存，保证"直接连接虚拟 IP"时无需等待
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            peerRefreshCounter++;
+            if (peerRefreshCounter >= 100) {
+                peerRefreshCounter = 0;
+                try {
+                    EasyTierService.getInstance().refreshPeerIpsAsync();
+                } catch (Exception ignored) {
+                }
+            }
+        });
 
         // 客户端退出时停止进程
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {

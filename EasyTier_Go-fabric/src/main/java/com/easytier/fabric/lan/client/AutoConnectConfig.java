@@ -28,6 +28,7 @@ public class AutoConnectConfig {
         public String networkName;
         public String relayServer;
         public String networkSecret;
+        public String devName;
         public int virtualPort;
         public boolean portForward;
 
@@ -36,8 +37,13 @@ public class AutoConnectConfig {
             this.networkName = "";
             this.relayServer = "";
             this.networkSecret = "";
+            this.devName = "";
             this.virtualPort = 25565;
             this.portForward = true;
+        }
+
+        public boolean hasNetwork() {
+            return networkName != null && !networkName.trim().isEmpty();
         }
     }
 
@@ -82,5 +88,55 @@ public class AutoConnectConfig {
     public boolean isEnabled(String serverAddress) {
         AutoConnectEntry entry = entries.get(serverAddress);
         return entry != null && entry.enabled;
+    }
+
+    /**
+     * 按 host/port 查找自动连接配置。
+     * 兼容用户写成 "10.1.1.2"、"10.1.1.2:25565"、"tcp://10.1.1.2:25565" 等不同形式。
+     */
+    public AutoConnectEntry find(String host, int port) {
+        if (host == null) {
+            return null;
+        }
+        String normalizedHost = host.trim();
+        AutoConnectEntry direct = entries.get(normalizedHost + ":" + port);
+        if (direct == null) {
+            direct = entries.get(normalizedHost);
+        }
+        if (direct != null) {
+            return direct;
+        }
+        for (Map.Entry<String, AutoConnectEntry> e : entries.entrySet()) {
+            String key = e.getKey();
+            if (key == null) {
+                continue;
+            }
+            String value = key.trim();
+            if (value.startsWith("tcp://") || value.startsWith("udp://")) {
+                value = value.substring(value.indexOf("://") + 3);
+            }
+            if (value.startsWith("[")) {
+                continue; // IPv6 暂不支持隧道
+            }
+            String keyHost = value;
+            int keyPort = 25565;
+            int colon = value.lastIndexOf(':');
+            if (colon > 0 && colon < value.length() - 1) {
+                keyHost = value.substring(0, colon);
+                try {
+                    keyPort = Integer.parseInt(value.substring(colon + 1).trim());
+                } catch (NumberFormatException ignored) {
+                    keyPort = 25565;
+                }
+            }
+            if (keyHost.equalsIgnoreCase(normalizedHost) && keyPort == port) {
+                return e.getValue();
+            }
+        }
+        return null;
+    }
+
+    public Map<String, AutoConnectEntry> entries() {
+        return entries;
     }
 }

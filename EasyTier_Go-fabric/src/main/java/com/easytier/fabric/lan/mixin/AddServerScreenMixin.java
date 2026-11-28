@@ -1,8 +1,11 @@
 package com.easytier.fabric.lan.mixin;
 
+import com.easytier.fabric.lan.EasyTierService;
 import com.easytier.fabric.lan.client.AutoConnectConfig;
 import com.easytier.fabric.lan.client.EasyTierConfigScreen;
+import com.easytier.fabric.lan.config.TomlConfig;
 import com.easytier.fabric.lan.platform.PlatformDetector;
+import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.client.gui.screen.AddServerScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -75,23 +78,32 @@ public abstract class AddServerScreenMixin extends Screen {
             }
         }
 
-        // 计算 EasyTier 按钮位置：紧贴资源包按钮下方
-        int buttonY;
-        if (resourcePackButton != null) {
-            buttonY = resourcePackButton.getY() + resourcePackButton.getHeight() + 4;
-        } else {
-            buttonY = this.height / 4 + 108;
-        }
-
-        // 将底部按钮（添加服务器/取消）下移，为 EasyTier 行腾出空间
-        int shift = 44;
+        // 找到底部"添加服务器"按钮，EasyTier 行必须放在它上方，避免把按钮挤出屏幕
+        int bottomButtonY = -1;
         for (var child : this.children()) {
-            if (child instanceof ClickableWidget widget && widget.getY() > buttonY) {
-                widget.setY(widget.getY() + shift);
+            if (child instanceof ClickableWidget widget) {
+                String msg = widget.getMessage().getString();
+                if (msg.equals("添加服务器") || msg.equals("Add Server")
+                        || msg.equals("完成") || msg.equals("Done")) {
+                    bottomButtonY = Math.max(bottomButtonY, widget.getY());
+                }
             }
         }
 
-        // EasyTier 配置按钮（左半，紧贴资源包按钮下方）
+        int anchorBottom = resourcePackButton != null
+                ? resourcePackButton.getY() + resourcePackButton.getHeight()
+                : (addressField != null ? addressField.getY() + addressField.getHeight()
+                : this.height / 4 + 104);
+        int buttonY = anchorBottom + 4;
+        if (bottomButtonY > 0) {
+            // 留 24 像素给 EasyTier 行（按钮 20 + 间距 4）
+            int maxRowY = bottomButtonY - 24;
+            if (buttonY > maxRowY) {
+                buttonY = Math.max(anchorBottom, maxRowY);
+            }
+        }
+
+        // EasyTier 配置按钮（左半）
         ButtonWidget easyTierButton = ButtonWidget.builder(
                         Text.literal("EasyTier 联机配置"),
                         btn -> {
@@ -106,6 +118,11 @@ public abstract class AddServerScreenMixin extends Screen {
         // 自动连接开关（右半，与 EasyTier 按钮同行）
         String currentAddr = addressField != null ? addressField.getText().trim() : "";
         boolean autoEnabled = autoConnectConfig.isEnabled(currentAddr);
+        if (autoEnabled && !currentAddr.isEmpty()) {
+            AutoConnectConfig.AutoConnectEntry existingEntry = autoConnectConfig.get(currentAddr);
+            fillAutoConnectEntry(existingEntry);
+            autoConnectConfig.put(currentAddr, existingEntry);
+        }
         autoConnectToggle = CyclingButtonWidget.<Boolean>builder(val ->
                         Text.literal(val ? "开" : "关"))
                 .values(List.of(true, false))
@@ -118,17 +135,44 @@ public abstract class AddServerScreenMixin extends Screen {
                                 if (!addr.isEmpty()) {
                                     AutoConnectConfig.AutoConnectEntry entry = autoConnectConfig.get(addr);
                                     entry.enabled = val;
+                                    if (val) {
+                                        fillAutoConnectEntry(entry);
+                                    }
                                     autoConnectConfig.put(addr, entry);
                                 }
                             }
                         });
+        autoConnectToggle.setTooltip(Tooltip.of(Text.literal(
+                "开启后连接此服务器时会自动启动 EasyTier，并把虚拟 IP 连接转换到本机端口")));
         this.addDrawableChild(autoConnectToggle);
 
-        // 提示文字（EasyTier 行下方）
-        int hintY = buttonY + 24;
-        this.addDrawableChild(new net.minecraft.client.gui.widget.TextWidget(
-                cx - 100, hintY, 200, 10,
-                Text.literal("开启后连接服务器时自动启动 EasyTier 并转发端口"),
-                this.textRenderer));
+        // 只有在不挤占底部按钮时才显示提示文字
+        if (bottomButtonY < 0 || buttonY + 34 <= bottomButtonY - 2) {
+            int hintY = buttonY + 24;
+            this.addDrawableChild(new net.minecraft.client.gui.widget.TextWidget(
+                    cx - 100, hintY, 200, 10,
+                    Text.literal("开启后连接服务器时自动启动 EasyTier 并转发端口"),
+                    this.textRenderer));
+        }
+    }
+
+    /**
+     * 自动连接开关第一次开启时，用最近使用/保存的 EasyTier 配置补全条目，
+     * 避免只保存了一个 enabled 标记。
+     */
+    private void fillAutoConnectEntry(AutoConnectConfig.AutoConnectEntry entry) {
+        if (entry.hasNetwork()) {
+            return;
+        }
+        try {
+            TomlConfig preferred = EasyTierService.getInstance().getPreferredSettings();
+            if (preferred != null) {
+                entry.networkName = preferred.getNetworkName();
+                entry.relayServer = preferred.getRelayServer();
+                entry.networkSecret = preferred.getNetworkSecret();
+                entry.devName = preferred.getDevName();
+            }
+        } catch (Exception ignored) {
+        }
     }
 }

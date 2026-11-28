@@ -7,7 +7,8 @@
     "GameMenuScreenMixin",
     "OpenToLanScreenMixin",
     "AddServerScreenMixin",
-    "DirectConnectScreenMixin"
+    "DirectConnectScreenMixin",
+    "ConnectScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
