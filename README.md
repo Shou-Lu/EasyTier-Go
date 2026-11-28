@@ -5,7 +5,7 @@
 - Fabric 端：`EasyTier_Go-fabric/`
 - Forge 端：`EasyTier_Go-forge/`
 - 本次发布：[V1.0.5](V1.0.5/)
-- 仓库地址：<https://github.com/Shou-Lu/Easytier-Go>
+- 仓库地址：<https://github.com/Shou-Lu/EasyTier-Go>
 
 ## 当前版本：V1.0.5
 
@@ -31,7 +31,7 @@
 
 ### 仓库与元数据
 
-- 模组内源码、GitHub、问题追踪链接统一改为 <https://github.com/Shou-Lu/Easytier-Go>。
+- 模组内源码、GitHub、问题追踪链接统一改为 <https://github.com/Shou-Lu/EasyTier-Go>。
 - 版本号统一升级为 `1.0.5`。
 
 ## 功能特性

@@ -61,5 +61,5 @@
 
 ## 5. 仓库链接
 
-- Fabric `fabric.mod.json` 的 sources/github 改为 `https://github.com/Shou-Lu/Easytier-Go`。
+- Fabric `fabric.mod.json` 的 sources/github 改为 `https://github.com/Shou-Lu/EasyTier-Go`。
 - Forge `mods.toml` 的 issueTrackerURL/displayURL 改为同一仓库。
