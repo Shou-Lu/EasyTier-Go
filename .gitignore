@@ -1,0 +1,34 @@
+# Build output
+.gradle/
+build/
+**/build/
+run/
+**/run/
+release/
+**/release/
+
+# Release artifact folders (downloads live in GitHub Releases)
+V1.0.*/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# Logs / crash reports
+*.log
+logs/
+crash-reports/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keep the Gradle wrapper jar (required for ./gradlew)
+!gradle/wrapper/gradle-wrapper.jar
+!**/gradle/wrapper/gradle-wrapper.jar

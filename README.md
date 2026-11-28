@@ -4,7 +4,7 @@
 
 - Fabric 端：`EasyTier_Go-fabric/`
 - Forge 端：`EasyTier_Go-forge/`
-- 本次发布：[V1.0.5](V1.0.5/)
+- 下载与发布：<https://github.com/Shou-Lu/EasyTier-Go/releases>
 - 仓库地址：<https://github.com/Shou-Lu/EasyTier-Go>
 
 ## 当前版本：V1.0.5
@@ -46,9 +46,9 @@
 - 跨平台支持：Windows / Linux / macOS（x86_64 和 arm64）
 - Android 平台主动检测并阻断，引导使用 EasyTier 官方 Android 应用
 
-## 下载与构建产物
+## 下载
 
-V1.0.5 已编译并附源码包，位于仓库根目录 [`V1.0.5/`](V1.0.5/)。
+编译产物和源码包统一放在 [GitHub Releases](https://github.com/Shou-Lu/EasyTier-Go/releases)，仓库只保留源码，便于直接克隆和编译。
 
 | 文件 | 说明 |
 | --- | --- |

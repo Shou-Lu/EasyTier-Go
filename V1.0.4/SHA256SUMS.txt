@@ -1,6 +1,0 @@
-7b03cdf97d84e534b1327ed6d4b21769578947ed9d8fe76c12cdfe2f4773eac4  easytier_go-forge-1.0.4.jar
-abc85dbc4c75ab4f07b5bf87e494169d8c4d3c03a641d1293091b7477ef7d3b9  easytier_go-forge-1.0.4-source.zip
-9d6826af253ff97db0151bc275a06e7abf84a9b61bb2653ebbd2f42bc4077778  easytier_go-forge-1.0.4-sources.jar
-a8d5d70561b5c82993811cae1785da05b4ead2e13a6d19e93c2c14858bd17347  easytier-go-fabric-1.0.4.jar
-656fc307e641480dd0705f43057df46882fc69743067e55f554c24b1edb7a821  easytier-go-fabric-1.0.4-source.zip
-1b71b97ea51b6b95dcd89567ac99055896fe326f8bc76805d101a9394d34731e  easytier-go-fabric-1.0.4-sources.jar
