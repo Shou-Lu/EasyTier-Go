@@ -7,32 +7,32 @@
 - 下载与发布：<https://github.com/Shou-Lu/EasyTier-Go/releases>
 - 仓库地址：<https://github.com/Shou-Lu/EasyTier-Go>
 
-## 当前版本：V1.0.5
+## 当前版本：V1.0.6
 
-> **V1.0.5 重点修复**：无 TUN 模式下 JVM 无法主动访问虚拟 IP，导致好友连接已显示的服务器虚拟 IP 失败。现在客户端会自动建立 `127.0.0.1:<本地端口> -> <虚拟IP>:<游戏端口>` 本地转发，并在需要时自动启动 EasyTier。同时修复了暂停菜单按钮重叠、多人游戏右上角多余状态按钮等界面问题。
+> **V1.0.6 重点修复**：修复单人世界“对局域网开放”的内置服务器连接失败。内置服务器端口只会在开放局域网后出现，现在客户端会每 2 秒检查并自动补建端口转发；服务器列表 ping 也通过 EasyTier 本地转发访问虚拟 IP。V1.0.5 的 no-tun 客户端转发、自动连接和界面修复全部保留。
 
-### 虚拟 IP 连接失败
+### 内置服务器连接失败
 
-- **现象**：启动 EasyTier 并加入异地/本地网络后，好友输入界面显示的虚拟 IP 仍然连接不上。
-- **根本原因**：模组固定使用 `--no-tun --use-smoltcp`。EasyTier 官方文档明确说明，无 TUN 模式下本机进程不能主动访问虚拟网，只能通过端口转发或 SOCKS5 主动发起访问。这不是 JVM 的 IP 隔离。
+- **现象**：连接外部/独立服务器正常，但连接单人世界“对局域网开放”的内置服务器失败；服务器列表一直显示“无法连接至服务器”。
+- **根本原因**：
+  - 内置服务器端口只有在点击“对局域网开放”之后才会出现，旧逻辑只在 EasyTier 启动瞬间检查一次，端口为 0 时直接跳过，之后不会重试；
+  - 服务器列表 ping 不经过 `ConnectScreen`，旧逻辑不会为 ping 建立本地转发。
 - **修复方式**：
-  - 新增客户端隧道管理器，通过 `easytier-cli port-forward add tcp 127.0.0.1:<随机端口> <虚拟IP>:<游戏端口>` 建立转发；
-  - 在 `ConnectScreen` 发起连接前把目标地址改写为 `127.0.0.1:<随机端口>`；
-  - 支持“自动连接”：连接对应服务器时自动启动 EasyTier、等待虚拟 IP 并建立转发；
-  - 新增等待界面，启动或转发失败时显示具体原因。
+  - 客户端每 2 秒检查集成服务器端口，端口出现或变化时自动更新端口转发；
+  - 配置界面“转发地址”显示“已生效 / 等待对局域网开放 / 正在自动重试”；
+  - 新增底层连接 Mixin，服务器列表 ping 也通过 EasyTier 本地转发访问虚拟 IP。
 
-### 界面修复
+### V1.0.5 修复内容（保留）
 
-- 单人游戏暂停菜单的 EasyTier 配置按钮固定在“保存并退回到标题屏幕”正下方，并兼容整合包 UI 模组对暂停菜单的重排。
-- 移除多人游戏界面右上角多余的 EasyTier 状态按钮。
-- “对局域网开放”界面的 EasyTier 按钮改为独立一行，避免多按钮互相覆盖。
-- “添加服务器 / 直接连接”界面的 EasyTier 行只在输入框与底部按钮之间布局，窄窗口下不会把按钮挤出屏幕。
-- 配置界面底部按钮在窄窗口下不再超出屏幕。
+- 无 TUN 模式下客户端无法主动访问虚拟 IP：连接前自动建立 `127.0.0.1:<本地端口> -> <虚拟IP>:<游戏端口>` 转发。
+- “自动连接”支持自动启动 EasyTier、等待虚拟 IP。
+- 暂停菜单按钮、局域网开放界面、添加服务器界面等 UI 重叠问题修复。
+- 移除多人游戏右上角多余的 EasyTier 状态按钮。
 
 ### 仓库与元数据
 
-- 模组内源码、GitHub、问题追踪链接统一改为 <https://github.com/Shou-Lu/EasyTier-Go>。
-- 版本号统一升级为 `1.0.5`。
+- 模组内源码、GitHub、问题追踪链接统一为 <https://github.com/Shou-Lu/EasyTier-Go>。
+- 版本号统一升级为 `1.0.6`。
 
 ## 功能特性
 
@@ -52,12 +52,12 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `easytier_go-forge-1.0.5.jar` | Forge 1.20.1 模组 |
-| `easytier_go-forge-1.0.5-sources.jar` | Forge 源码 jar |
-| `easytier_go-forge-1.0.5-source.zip` | Forge 完整源码包 |
-| `easytier-go-fabric-1.0.5.jar` | Fabric 1.20.1 模组 |
-| `easytier-go-fabric-1.0.5-sources.jar` | Fabric 源码 jar |
-| `easytier-go-fabric-1.0.5-source.zip` | Fabric 完整源码包 |
+| `easytier_go-forge-1.0.6.jar` | Forge 1.20.1 模组 |
+| `easytier_go-forge-1.0.6-sources.jar` | Forge 源码 jar |
+| `easytier_go-forge-1.0.6-source.zip` | Forge 完整源码包 |
+| `easytier-go-fabric-1.0.6.jar` | Fabric 1.20.1 模组 |
+| `easytier-go-fabric-1.0.6-sources.jar` | Fabric 源码 jar |
+| `easytier-go-fabric-1.0.6-source.zip` | Fabric 完整源码包 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 校验和 |
 
 安装：将对应 jar 放入 Minecraft `mods` 文件夹（Fabric 端还需安装 Fabric API），启动游戏即可。
