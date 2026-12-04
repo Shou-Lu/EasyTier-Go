@@ -38,6 +38,9 @@ public class EasyTierService {
     private volatile int peerCount = -1;
     private volatile TomlConfig lastSettings;
     private volatile String lastVirtualPort = "25565";
+    private volatile boolean autoPortForwardEnabled = true;
+    private volatile String autoPortForwardVirtualPort = "25565";
+    private volatile boolean autoPortForwardBusy = false;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "easytier-worker");
         t.setDaemon(true);
@@ -148,6 +151,84 @@ public class EasyTierService {
         String port = virtualPort.trim();
         if (!port.isEmpty()) {
             this.lastVirtualPort = port;
+        }
+    }
+
+    public void setAutoPortForwardEnabled(boolean enabled) {
+        this.autoPortForwardEnabled = enabled;
+    }
+
+    public void setAutoPortForwardVirtualPort(String virtualPort) {
+        if (virtualPort == null) {
+            return;
+        }
+        String port = virtualPort.trim();
+        if (!port.isEmpty()) {
+            this.autoPortForwardVirtualPort = port;
+        }
+    }
+
+    public boolean isAutoPortForwardEnabled() {
+        return autoPortForwardEnabled;
+    }
+
+    /**
+     * 集成服务器/局域网世界的端口在 EasyTier 启动后才出现时，自动补建端口转发。
+     * 该方法异步执行，不阻塞客户端线程。
+     */
+    public void tryApplyAutoPortForwardAsync(int mcPort) {
+        if (mcPort <= 0 || !autoPortForwardEnabled || !processManager.isRunning()
+                || autoPortForwardBusy) {
+            return;
+        }
+        autoPortForwardBusy = true;
+        executor.submit(() -> {
+            try {
+                applyAutoPortForward(mcPort);
+            } catch (Exception e) {
+                logManager.warn("自动端口转发失败: " + e.getMessage());
+            } finally {
+                autoPortForwardBusy = false;
+            }
+        });
+    }
+
+    private void applyAutoPortForward(int mcPort) {
+        if (!processManager.isRunning() || !autoPortForwardEnabled || mcPort <= 0) {
+            return;
+        }
+        String ip = processManager.getVirtualIp();
+        if (ip == null || ip.isEmpty()) {
+            return;
+        }
+        int vPort = 25565;
+        try {
+            int parsed = Integer.parseInt(autoPortForwardVirtualPort);
+            if (parsed >= 1 && parsed <= 65535) {
+                vPort = parsed;
+            }
+        } catch (NumberFormatException ignored) {
+        }
+
+        // 已有匹配规则则不再重复添加
+        for (EasyTierProcessManager.PortForwardRule rule
+                : processManager.getActivePortForwards()) {
+            if (rule.bindPort == vPort) {
+                if ("0.0.0.0".equals(rule.bindHost) && rule.mcPort == mcPort
+                        && ip.equals(rule.virtualIp)) {
+                    return;
+                }
+                // 旧规则（例如上一次局域网端口已变化）先移除
+                processManager.removePortForward("tcp", rule.bindHost, rule.bindPort);
+            }
+        }
+
+        if (processManager.addPortForward("tcp", vPort, ip, mcPort)) {
+            logManager.info("自动端口转发已生效: tcp 0.0.0.0:" + vPort + " -> " + ip + ":" + mcPort);
+            logManager.info("好友连接地址: " + ip + ":" + vPort);
+        } else {
+            logManager.warn("自动端口转发失败: 0.0.0.0:" + vPort + " -> " + ip + ":" + mcPort
+                    + "（端口可能被占用，或尚未对局域网开放）");
         }
     }
 

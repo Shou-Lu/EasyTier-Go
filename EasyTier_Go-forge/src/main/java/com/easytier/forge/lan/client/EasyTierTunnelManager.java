@@ -139,6 +139,22 @@ public final class EasyTierTunnelManager {
         return entry != null && entry.enabled;
     }
 
+    /**
+     * 仅使用当前已运行的 EasyTier 网络建立转发，不自动启动。
+     * 用于服务器列表 ping 和底层连接兜底；启动逻辑仍由 ConnectScreen 处理。
+     */
+    public static Tunnel ensureForExistingNetwork(EasyTierService service, String host, int port) {
+        if (service == null || isLoopback(host) || !isIpv4(host)
+                || !service.isRunning() || !isKnownVirtualIp(service, host)) {
+            return null;
+        }
+        Tunnel existing = getExisting(host, port);
+        if (existing != null) {
+            return existing;
+        }
+        return createTunnel(service, service.getLogManager(), host, port);
+    }
+
     public static boolean isKnownVirtualIp(EasyTierService service, String host) {
         if (service == null || !service.isRunning() || host == null) {
             return false;

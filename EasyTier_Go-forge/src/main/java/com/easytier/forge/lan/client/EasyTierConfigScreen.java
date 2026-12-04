@@ -3,6 +3,7 @@ package com.easytier.forge.lan.client;
 import com.easytier.forge.lan.EasyTierService;
 import com.easytier.forge.lan.config.FileSanitizer;
 import com.easytier.forge.lan.config.TomlConfig;
+import com.easytier.forge.lan.process.EasyTierProcessManager;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -351,6 +352,8 @@ public class EasyTierConfigScreen extends Screen {
         final boolean portForwardRequested = portForwardToggle != null && portForwardToggle.getValue();
         service.rememberSettings(name, relay, secret, devName);
         service.rememberVirtualPort(vPortText);
+        service.setAutoPortForwardEnabled(portForwardRequested);
+        service.setAutoPortForwardVirtualPort(vPortText);
 
         appendLog("[INFO] 正在启动 EasyTier（异步）...");
         startButton.active = false;
@@ -501,6 +504,8 @@ public class EasyTierConfigScreen extends Screen {
             appendLog("[ERROR] 虚拟端口超出范围: " + vPort + "，有效范围 1-65535");
             return;
         }
+        service.setAutoPortForwardEnabled(true);
+        service.setAutoPortForwardVirtualPort(String.valueOf(vPort));
         boolean ok = service.getProcessManager().addPortForward("tcp", vPort, ip, mcPort);
         if (ok) {
             appendLog("[INFO] 端口转发已添加: tcp 0.0.0.0:" + vPort + " -> " + ip + ":" + mcPort);
@@ -620,6 +625,8 @@ public class EasyTierConfigScreen extends Screen {
 
     private void onPortForwardToggle(boolean enabled) {
         portForwardEnabled = enabled;
+        service.setAutoPortForwardEnabled(enabled);
+        service.setAutoPortForwardVirtualPort(virtualPortField.getValue());
         virtualPortField.active = enabled;
         if (applyPortForwardBtn != null) {
             applyPortForwardBtn.active = enabled && service.isRunning();
@@ -689,7 +696,31 @@ public class EasyTierConfigScreen extends Screen {
             return;
         }
         String vPort = virtualPortField != null ? virtualPortField.getValue().trim() : "25565";
-        forwardAddressText.setMessage(Component.literal("转发地址: " + ip + ":" + vPort));
+        String status = "";
+        if (portForwardToggle == null || !portForwardToggle.getValue()) {
+            status = "（端口转发已关闭）";
+        } else {
+            int mcPort = getMinecraftPort();
+            if (mcPort <= 0) {
+                status = "（等待对局域网开放）";
+            } else {
+                boolean active = false;
+                try {
+                    int vp = Integer.parseInt(vPort);
+                    for (EasyTierProcessManager.PortForwardRule rule
+                            : service.getProcessManager().getActivePortForwards()) {
+                        if ("0.0.0.0".equals(rule.bindHost) && rule.bindPort == vp
+                                && rule.mcPort == mcPort) {
+                            active = true;
+                            break;
+                        }
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+                status = active ? "（已生效）" : "（未生效，正在自动重试）";
+            }
+        }
+        forwardAddressText.setMessage(Component.literal("转发地址: " + ip + ":" + vPort + status));
     }
 
     private void updateFileNamePreview() {

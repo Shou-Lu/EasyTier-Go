@@ -38,6 +38,7 @@ import java.util.List;
 public class ClientScreenEventHandler {
 
     private int peerRefreshCounter = 0;
+    private int autoPortForwardCounter = 0;
     private Screen pauseScreen;
     private Button pauseEasyTierButton;
     private AbstractWidget pauseQuitButton;
@@ -55,6 +56,20 @@ public class ClientScreenEventHandler {
             peerRefreshCounter = 0;
             try {
                 EasyTierService.getInstance().refreshPeerIpsAsync();
+            } catch (Exception ignored) {
+            }
+        }
+        // 集成服务器可能是在 EasyTier 启动之后才开放局域网，这里自动补建端口转发
+        autoPortForwardCounter++;
+        if (autoPortForwardCounter >= 40) {
+            autoPortForwardCounter = 0;
+            try {
+                if (mc.getSingleplayerServer() != null) {
+                    int port = mc.getSingleplayerServer().getPort();
+                    if (port > 0) {
+                        EasyTierService.getInstance().tryApplyAutoPortForwardAsync(port);
+                    }
+                }
             } catch (Exception ignored) {
             }
         }
