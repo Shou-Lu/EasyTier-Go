@@ -210,12 +210,19 @@ public class EasyTierService {
         } catch (NumberFormatException ignored) {
         }
 
+        // 好友直连"虚拟IP:MC端口"本身即可用（no-tun 入站会转发到 127.0.0.1:同端口），
+        // 当虚拟端口与实际端口相同时不需要额外转发，避免与 MC 监听端口冲突。
+        if (vPort == mcPort) {
+            logManager.info("虚拟端口与实际 MC 端口相同（" + mcPort + "），无需额外端口转发");
+            logManager.info("好友连接地址: " + ip + ":" + mcPort);
+            return;
+        }
+
         // 已有匹配规则则不再重复添加
         for (EasyTierProcessManager.PortForwardRule rule
                 : processManager.getActivePortForwards()) {
-            if (rule.bindPort == vPort) {
-                if ("0.0.0.0".equals(rule.bindHost) && rule.mcPort == mcPort
-                        && ip.equals(rule.virtualIp)) {
+            if ("0.0.0.0".equals(rule.bindHost) && rule.bindPort == vPort) {
+                if (rule.mcPort == mcPort && ip.equals(rule.virtualIp)) {
                     return;
                 }
                 // 旧规则（例如上一次局域网端口已变化）先移除
@@ -433,6 +440,7 @@ public class EasyTierService {
         this.currentConfigFile = "";
         this.currentInstanceId = "";
         this.peerCount = -1;
+        com.easytier.fabric.lan.client.EasyTierTunnelManager.reset();
         logManager.info("EasyTier 已停止");
     }
 
@@ -446,7 +454,78 @@ public class EasyTierService {
         this.currentConfigFile = "";
         this.currentInstanceId = "";
         this.peerCount = -1;
+        com.easytier.fabric.lan.client.EasyTierTunnelManager.reset();
         logManager.info("已清理所有 EasyTier 进程");
+    }
+
+    /**
+     * 使用现有 TOML 配置文件直接启动 EasyTier（不修改用户的配置文件）。
+     * 用于"进入多人联机界面自动启动第一份/选定配置"。
+     */
+    public synchronized boolean startFromConfig(String networkName) {
+        try {
+            if (!isPlatformSupported()) {
+                logManager.error("当前平台不支持 EasyTier");
+                return false;
+            }
+            if (processManager.isRunning()) {
+                logManager.warn("EasyTier 已在运行中，请先停止");
+                return false;
+            }
+            if (networkName == null || networkName.trim().isEmpty()) {
+                logManager.error("自动启动失败：配置名称为空");
+                return false;
+            }
+            String name = networkName.trim();
+            TomlConfig config = configManager.loadConfig(name);
+            Path configFile = configManager.getConfigFile(name);
+            if (config == null || config.isCorrupted() || configFile == null) {
+                logManager.error("自动启动失败：找不到有效配置文件 " + name + ".toml");
+                return false;
+            }
+            if (!processManager.isBinaryReady()) {
+                logManager.warn("EasyTier 核心程序尚未下载，自动启动已跳过。"
+                        + "请先在 EasyTier 配置界面手动启动一次并确认下载。");
+                return false;
+            }
+
+            String safeName = FileSanitizer.sanitize(name);
+            logManager.startNewLog(safeName, false, null);
+            logManager.info("使用配置文件自动启动: " + configFile.getFileName());
+            boolean result = processManager.start(config, configFile);
+            if (result) {
+                this.currentNetworkName = config.getNetworkName() != null
+                        && !config.getNetworkName().isEmpty()
+                        ? config.getNetworkName() : name;
+                this.currentRelayServer = config.getRelayServer() != null
+                        ? config.getRelayServer() : "";
+                this.currentConfigFile = configFile.getFileName().toString();
+                this.currentInstanceId = config.getInstanceId() != null
+                        ? config.getInstanceId() : "";
+                this.peerCount = -1;
+                rememberSettings(this.currentNetworkName, this.currentRelayServer,
+                        config.getNetworkSecret(), config.getDevName());
+            }
+            return result;
+        } catch (Exception e) {
+            logManager.error("自动启动异常: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 异步使用 TOML 配置文件启动 EasyTier。
+     */
+    public CompletableFuture<Boolean> startFromConfigAsync(String networkName) {
+        CompletableFuture<Boolean> pending = pendingStart.get();
+        if (pending != null && !pending.isDone()) {
+            logManager.warn("已有启动任务在执行中");
+            return pending;
+        }
+        CompletableFuture<Boolean> future = CompletableFuture.supplyAsync(
+                () -> startFromConfig(networkName), executor);
+        pendingStart.set(future);
+        return future;
     }
 
     /**

@@ -504,6 +504,12 @@ public class EasyTierConfigScreen extends Screen {
             appendLog("[ERROR] 虚拟端口超出范围: " + vPort + "，有效范围 1-65535");
             return;
         }
+        if (vPort == mcPort) {
+            appendLog("[INFO] 虚拟端口与实际 MC 端口相同，无需额外转发");
+            appendLog("[INFO] 好友连接地址: " + ip + ":" + mcPort);
+            updateAddressDisplay();
+            return;
+        }
         service.setAutoPortForwardEnabled(true);
         service.setAutoPortForwardVirtualPort(String.valueOf(vPort));
         boolean ok = service.getProcessManager().addPortForward("tcp", vPort, ip, mcPort);
@@ -566,8 +572,13 @@ public class EasyTierConfigScreen extends Screen {
                 }
 
                 // 添加端口转发
-                boolean ok = service.getProcessManager().addPortForward("tcp", vPort, ip, mcPort);
-                if (ok) {
+                boolean ok = vPort == mcPort
+                        || service.getProcessManager().addPortForward("tcp", vPort, ip, mcPort);
+                if (vPort == mcPort) {
+                    appendLog("[INFO] 虚拟端口与实际 MC 端口相同，无需额外转发");
+                    appendLog("[INFO] 好友连接地址: " + ip + ":" + mcPort);
+                    runOnClientThread(this::updateAddressDisplay);
+                } else if (ok) {
                     appendLog("[INFO] 自动端口转发成功: tcp 0.0.0.0:" + vPort + " -> " + ip + ":" + mcPort);
                     appendLog("[INFO] 好友连接地址: " + ip + ":" + vPort);
                     runOnClientThread(this::updateAddressDisplay);
@@ -696,31 +707,36 @@ public class EasyTierConfigScreen extends Screen {
             return;
         }
         String vPort = virtualPortField != null ? virtualPortField.getValue().trim() : "25565";
-        String status = "";
+        int mcPort = getMinecraftPort();
+        String status;
+        String port;
         if (portForwardToggle == null || !portForwardToggle.getValue()) {
-            status = "（端口转发已关闭）";
+            port = String.valueOf(mcPort > 0 ? mcPort : 25565);
+            status = mcPort > 0 ? "（直连模式）" : "（等待对局域网开放）";
+        } else if (mcPort <= 0) {
+            port = vPort;
+            status = "（等待对局域网开放）";
+        } else if (String.valueOf(mcPort).equals(vPort)) {
+            port = String.valueOf(mcPort);
+            status = "（直连模式，同端口无需转发）";
         } else {
-            int mcPort = getMinecraftPort();
-            if (mcPort <= 0) {
-                status = "（等待对局域网开放）";
-            } else {
-                boolean active = false;
-                try {
-                    int vp = Integer.parseInt(vPort);
-                    for (EasyTierProcessManager.PortForwardRule rule
-                            : service.getProcessManager().getActivePortForwards()) {
-                        if ("0.0.0.0".equals(rule.bindHost) && rule.bindPort == vp
-                                && rule.mcPort == mcPort) {
-                            active = true;
-                            break;
-                        }
+            port = vPort;
+            boolean active = false;
+            try {
+                int vp = Integer.parseInt(vPort);
+                for (EasyTierProcessManager.PortForwardRule rule
+                        : service.getProcessManager().getActivePortForwards()) {
+                    if ("0.0.0.0".equals(rule.bindHost) && rule.bindPort == vp
+                            && rule.mcPort == mcPort) {
+                        active = true;
+                        break;
                     }
-                } catch (NumberFormatException ignored) {
                 }
-                status = active ? "（已生效）" : "（未生效，正在自动重试）";
+            } catch (NumberFormatException ignored) {
             }
+            status = active ? "（已生效）" : "（未生效，正在自动重试）";
         }
-        forwardAddressText.setMessage(Component.literal("转发地址: " + ip + ":" + vPort + status));
+        forwardAddressText.setMessage(Component.literal("转发地址: " + ip + ":" + port + status));
     }
 
     private void updateFileNamePreview() {

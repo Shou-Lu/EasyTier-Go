@@ -9,6 +9,7 @@ release/
 
 # Release artifact folders (downloads live in GitHub Releases)
 V1.0.*/
+V2.0.*/
 
 # IDE
 .idea/

@@ -1,0 +1,155 @@
+package com.easytier.forge.lan.client;
+
+import com.easytier.forge.lan.EasyTierService;
+import com.easytier.forge.lan.platform.PlatformDetector;
+import com.easytier.forge.lan.util.LogManager;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 多人联机自动启动协调器。
+ *
+ * 进入"多人游戏"界面时自动启动 {@link AutoStartConfig} 中选定的单一 TOML 配置；
+ * 未选择时使用配置列表中的第一份。连接虚拟 IP 时也通过这里按需启动。
+ */
+public final class AutoStartManager {
+
+    private static final AtomicBoolean STARTING = new AtomicBoolean(false);
+    private static final long PEER_REFRESH_INTERVAL_MS = 2000L;
+    private static Screen lastScreen;
+    private static long lastPeerRefreshAt = 0L;
+
+    private AutoStartManager() {
+    }
+
+    /**
+     * 客户端每 tick 调用：检测"切换到多人联机页"这一动作，并触发自动启动。
+     */
+    public static void onClientTick(Minecraft minecraft) {
+        if (minecraft == null) {
+            return;
+        }
+        Screen current = minecraft.screen;
+        boolean enteredMultiplayer = current instanceof JoinMultiplayerScreen
+                && !(lastScreen instanceof JoinMultiplayerScreen);
+        lastScreen = current;
+        if (enteredMultiplayer) {
+            onMultiplayerScreenOpened(minecraft);
+        } else if (current instanceof JoinMultiplayerScreen) {
+            EasyTierService service = tryGetService();
+            long now = System.currentTimeMillis();
+            if (service != null && service.isRunning()
+                    && now - lastPeerRefreshAt >= PEER_REFRESH_INTERVAL_MS) {
+                lastPeerRefreshAt = now;
+                service.refreshPeerIpsAsync();
+            }
+        }
+    }
+
+    /**
+     * 进入多人游戏界面：如果 EasyTier 未运行，则自动启动选定的（默认第一份）配置。
+     */
+    public static void onMultiplayerScreenOpened(Minecraft minecraft) {
+        EasyTierService service = tryGetService();
+        if (service == null || !service.isPlatformSupported()) {
+            return;
+        }
+        AutoStartConfig config = AutoStartConfig.load(service.getBaseDir());
+        if (!config.enabled) {
+            service.getLogManager().info("自动启动已关闭，跳过进入多人游戏界面时的启动");
+            return;
+        }
+        if (service.isRunning()) {
+            service.refreshPeerIpsAsync();
+            return;
+        }
+        if (service.isStartPending() || STARTING.get()) {
+            return;
+        }
+        // 仅在真正要自动启动时应用房主侧转发参数，避免覆盖用户手动配置
+        applyPreferences(service, config);
+        String name = config.resolveConfigName(service.getConfigManager());
+        if (name.isEmpty()) {
+            service.getLogManager().warn("自动启动：configs 目录下没有 TOML 配置，"
+                    + "请先在 EasyTier 联机配置界面保存一份配置");
+            return;
+        }
+        STARTING.set(true);
+        service.getLogManager().info("进入多人游戏界面，自动启动 EasyTier 配置: " + name);
+        service.startFromConfigAsync(name).whenComplete((ok, ex) -> {
+            STARTING.set(false);
+            if (ex != null) {
+                service.getLogManager().warn("自动启动失败: " + ex.getMessage());
+            } else if (Boolean.TRUE.equals(ok)) {
+                service.getLogManager().info("自动启动完成: " + name);
+                service.refreshPeerIpsAsync();
+            } else {
+                service.getLogManager().warn("自动启动失败，请查看日志或手动在配置界面启动");
+            }
+        });
+    }
+
+    /**
+     * 连接虚拟 IP 前确保 EasyTier 已运行。会按需启动选定的配置。
+     * 该方法可能阻塞（启动/下载检查），必须在后台线程调用。
+     *
+     * @return true 表示 EasyTier 正在运行
+     */
+    public static boolean ensureRunningForConnect(EasyTierService service, AutoStartConfig config,
+                                                  LogManager log) {
+        if (service == null) {
+            return false;
+        }
+        if (service.isRunning()) {
+            return true;
+        }
+        if (config == null || !config.enabled || !config.autoTunnel) {
+            return false;
+        }
+        String name = config.resolveConfigName(service.getConfigManager());
+        if (name.isEmpty()) {
+            return false;
+        }
+        if (log != null) {
+            log.info("连接需要 EasyTier，正在自动启动配置: " + name);
+        }
+        applyPreferences(service, config);
+        boolean started = service.startFromConfig(name);
+        if (!started && !service.isRunning()) {
+            if (log != null) {
+                log.warn("自动启动 EasyTier 失败: " + name);
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 把自动启动配置中的房主侧转发参数应用到服务。
+     */
+    public static void applyPreferences(EasyTierService service, AutoStartConfig config) {
+        if (service == null || config == null) {
+            return;
+        }
+        service.setAutoPortForwardEnabled(config.serverPortForward);
+        service.setAutoPortForwardVirtualPort(String.valueOf(config.virtualPort));
+    }
+
+    /**
+     * 读取当前自动启动配置（供界面使用）。
+     */
+    public static AutoStartConfig currentConfig(EasyTierService service) {
+        return AutoStartConfig.load(service.getBaseDir());
+    }
+
+    private static EasyTierService tryGetService() {
+        try {
+            return EasyTierService.getInstance();
+        } catch (IllegalStateException e) {
+            return null;
+        }
+    }
+}

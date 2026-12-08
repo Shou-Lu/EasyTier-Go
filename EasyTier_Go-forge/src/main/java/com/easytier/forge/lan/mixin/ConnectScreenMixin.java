@@ -1,7 +1,7 @@
 package com.easytier.forge.lan.mixin;
 
 import com.easytier.forge.lan.EasyTierService;
-import com.easytier.forge.lan.client.AutoConnectConfig;
+import com.easytier.forge.lan.client.AutoStartConfig;
 import com.easytier.forge.lan.client.EasyTierConnectingScreen;
 import com.easytier.forge.lan.client.EasyTierTunnelManager;
 import net.minecraft.client.Minecraft;
@@ -49,7 +49,7 @@ public abstract class ConnectScreenMixin {
             return;
         }
 
-        AutoConnectConfig autoConfig = new AutoConnectConfig(service.getBaseDir());
+        AutoStartConfig autoConfig = new AutoStartConfig(service.getBaseDir());
 
         EasyTierTunnelManager.Tunnel existing = service.isRunning()
                 ? EasyTierTunnelManager.getExisting(host, port) : null;
@@ -68,6 +68,8 @@ public abstract class ConnectScreenMixin {
         String target = host + ":" + port;
         EasyTierConnectingScreen progress = new EasyTierConnectingScreen(parent, target);
         minecraft.setScreen(progress);
+        progress.setStatus("正在准备 EasyTier 网络（启动/等待目标上线/验证转发）...");
+        service.getLogManager().info("连接 " + target + " 前准备 EasyTier 本地转发...");
 
         EasyTierTunnelManager.prepareAsync(service, autoConfig, host, port)
                 .whenComplete((result, throwable) -> minecraft.execute(() -> {
@@ -88,12 +90,14 @@ public abstract class ConnectScreenMixin {
                         return;
                     }
                     if (!result.isSuccess()) {
+                        service.getLogManager().warn("连接 " + target + " 失败: " + result.getError());
                         progress.setError(result.getError());
                         return;
                     }
                     EasyTierTunnelManager.Tunnel tunnel = result.getTunnel();
                     service.getLogManager().info("连接到 " + target
                             + " 时使用本地转发 127.0.0.1:" + tunnel.getLocalPort());
+                    progress.setStatus("转发已就绪，正在连接 " + target + "...");
                     ConnectScreen.startConnecting(parent, minecraft,
                             new ServerAddress("127.0.0.1", tunnel.getLocalPort()), serverData, quickPlay);
                 }));

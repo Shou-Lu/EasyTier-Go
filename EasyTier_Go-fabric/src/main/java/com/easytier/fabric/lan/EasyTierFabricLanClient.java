@@ -28,6 +28,11 @@ public class EasyTierFabricLanClient implements ClientModInitializer {
 
         // 定期刷新对等节点缓存，保证"直接连接虚拟 IP"时无需等待
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // 进入多人联机页时自动启动选定的单一配置（默认第一份 TOML）
+            try {
+                com.easytier.fabric.lan.client.AutoStartManager.onClientTick(client);
+            } catch (Exception ignored) {
+            }
             peerRefreshCounter++;
             if (peerRefreshCounter >= 100) {
                 peerRefreshCounter = 0;

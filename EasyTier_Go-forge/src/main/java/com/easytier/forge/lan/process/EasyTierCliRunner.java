@@ -77,6 +77,73 @@ public class EasyTierCliRunner {
     }
 
     /**
+     * 目标虚拟 IP 是否已在 peer 缓存中（即 EasyTier 路由已能看到目标节点）。
+     */
+    public static boolean isPeerKnown(String ip) {
+        if (ip == null) {
+            return false;
+        }
+        String target = ip.trim();
+        return !target.isEmpty() && globalPeerIps.contains(target);
+    }
+
+    /**
+     * 阻塞等待目标虚拟 IP 出现在 peer 列表中。
+     *
+     * 无 TUN 模式下 EasyTier 的端口转发在目标路由未建立时不会报错，
+     * 而是回退为直接连接宿主网络并失败，表现为 MC 连接被立刻关闭。
+     * 因此必须等目标节点真正上线并出现在 peer 列表后再建立转发。
+     *
+     * 只能在后台线程调用。
+     *
+     * @return true 表示目标已上线
+     */
+    public boolean waitForPeerIp(String ip, long timeoutMs) {
+        if (ip == null) {
+            return false;
+        }
+        String target = ip.trim();
+        if (target.isEmpty()) {
+            return false;
+        }
+        long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMs);
+        while (true) {
+            try {
+                peer();
+            } catch (Exception ignored) {
+                // CLI 暂时不可用时继续重试
+            }
+            if (globalPeerIps.contains(target)) {
+                return true;
+            }
+            // 目标可能是经过其他节点转发到达的（不一定是直接 peer），再查一次路由表
+            try {
+                java.util.Set<String> routeIps = extractPeerIps(route());
+                if (!routeIps.isEmpty()) {
+                    java.util.Set<String> merged =
+                            new java.util.LinkedHashSet<>(globalPeerIps);
+                    merged.addAll(routeIps);
+                    globalPeerIps = merged;
+                }
+            } catch (Exception ignored) {
+                // 路由查询失败不影响后续重试
+            }
+            if (globalPeerIps.contains(target)) {
+                return true;
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                return false;
+            }
+            try {
+                Thread.sleep(600L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+    }
+
+    /**
      * 执行 easytier-cli node，返回原始输出
      */
     public String node() {

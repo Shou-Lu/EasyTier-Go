@@ -1,16 +1,12 @@
 package com.easytier.forge.lan.client;
 
-import com.easytier.forge.lan.EasyTierForgeLan;
 import com.easytier.forge.lan.EasyTierService;
-import com.easytier.forge.lan.config.TomlConfig;
 import com.easytier.forge.lan.platform.PlatformDetector;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -51,6 +47,11 @@ public class ClientScreenEventHandler {
         // 部分整合包 UI 模组会在渲染/布局阶段移动自定义按钮，这里持续校正 EasyTier 按钮位置
         Minecraft mc = Minecraft.getInstance();
         repositionPauseButton(mc.screen);
+        // 进入多人联机页时自动启动选定的单一 TOML 配置（默认第一份）
+        try {
+            AutoStartManager.onClientTick(mc);
+        } catch (Exception ignored) {
+        }
         peerRefreshCounter++;
         if (peerRefreshCounter >= 100) {
             peerRefreshCounter = 0;
@@ -108,7 +109,6 @@ public class ClientScreenEventHandler {
         } else if (screen instanceof ShareToLanScreen) {
             injectOpenToLanScreen(screen, event);
         }
-        // 多人游戏主界面不再显示 EasyTier 状态按钮（右上角多余入口已移除）
     }
 
     private void injectPauseScreen(Screen screen, ScreenEvent.Init.Post event) {
@@ -188,9 +188,6 @@ public class ClientScreenEventHandler {
     private void injectServerEditScreenCommon(Screen screen, ScreenEvent.Init.Post event) {
         int cx = screen.width / 2;
 
-        Path configDir = EasyTierForgeLan.getConfigDir();
-        AutoConnectConfig autoConnectConfig = new AutoConnectConfig(configDir);
-
         // 找到地址输入框：优先选择内容像地址的输入框，否则取最下面的输入框
         EditBox addressLikeField = null;
         EditBox lowestField = null;
@@ -256,61 +253,26 @@ public class ClientScreenEventHandler {
                 .build();
         event.addListener(easyTierButton);
 
-        EditBox finalAddressField = addressField;
-        String currentAddr = addressField != null ? addressField.getValue().trim() : "";
-        boolean autoEnabled = autoConnectConfig.isEnabled(currentAddr);
-        if (autoEnabled && !currentAddr.isEmpty()) {
-            AutoConnectConfig.AutoConnectEntry existingEntry = autoConnectConfig.get(currentAddr);
-            fillAutoConnectEntry(existingEntry);
-            autoConnectConfig.put(currentAddr, existingEntry);
-        }
-        CycleButton<Boolean> autoConnectToggle = CycleButton.<Boolean>builder(val ->
-                        Component.literal(val ? "开" : "关"))
-                .withValues(List.of(true, false))
-                .withInitialValue(autoEnabled)
-                .create(cx + 5, buttonY, 95, 20,
-                        Component.literal("自动连接"),
-                        (btn, val) -> {
-                            if (finalAddressField != null) {
-                                String addr = finalAddressField.getValue().trim();
-                                if (!addr.isEmpty()) {
-                                    AutoConnectConfig.AutoConnectEntry entry = autoConnectConfig.get(addr);
-                                    entry.enabled = val;
-                                    if (val) {
-                                        fillAutoConnectEntry(entry);
-                                    }
-                                    autoConnectConfig.put(addr, entry);
-                                }
+        // 自动连接配置入口（右半）：打开独立的自动启动单一配置页
+        Button autoConnectButton = Button.builder(
+                        Component.literal("自动连接设置"),
+                        btn -> {
+                            if (screen.getMinecraft() != null) {
+                                screen.getMinecraft().setScreen(new EasyTierAutoStartScreen(screen));
                             }
-                        });
-        autoConnectToggle.setTooltip(Tooltip.create(Component.literal(
-                "开启后连接此服务器时会自动启动 EasyTier，并把虚拟 IP 连接转换到本机端口")));
-        event.addListener(autoConnectToggle);
+                        })
+                .bounds(cx + 5, buttonY, 95, 20)
+                .build();
+        event.addListener(autoConnectButton);
 
         // 只有在不挤占底部按钮时才显示提示文字
         if (bottomButtonY < 0 || buttonY + 34 <= bottomButtonY - 2) {
             int hintY = buttonY + 24;
             StringWidget hint = new StringWidget(
                     cx - 100, hintY, 200, 10,
-                    Component.literal("开启后连接服务器时自动启动 EasyTier 并转发端口"),
+                    Component.literal("自动连接设置：进入多人联机页时自动启动一份 TOML 配置"),
                     screen.getMinecraft().font);
             event.addListener(hint);
-        }
-    }
-
-    private void fillAutoConnectEntry(AutoConnectConfig.AutoConnectEntry entry) {
-        if (entry.hasNetwork()) {
-            return;
-        }
-        try {
-            TomlConfig preferred = EasyTierService.getInstance().getPreferredSettings();
-            if (preferred != null) {
-                entry.networkName = preferred.getNetworkName();
-                entry.relayServer = preferred.getRelayServer();
-                entry.networkSecret = preferred.getNetworkSecret();
-                entry.devName = preferred.getDevName();
-            }
-        } catch (Exception ignored) {
         }
     }
 

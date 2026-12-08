@@ -2,7 +2,7 @@
 
 基于 EasyTier CLI 的 Minecraft 1.20.1 Fabric 客户端模组，通过 GitHub 自动下载 EasyTier 二进制实现远程去中心化联机。玩家在"对局域网开放"界面中配置 EasyTier 网络，启动后获得虚拟 IP，其他玩家通过虚拟 IP + 端口直接连接，无需公网 IP 或手动端口映射。
 
-> **V1.0.6 重点修复**：修复单人世界“对局域网开放”的内置服务器连接失败。内置服务器端口只会在开放局域网后出现，现在客户端会每 2 秒检查并自动补建端口转发；服务器列表 ping 也通过 EasyTier 本地转发访问虚拟 IP。V1.0.5 的 no-tun 客户端转发、自动连接和界面修复全部保留。详见 [V1.0.6 更新日志](#v106-更新日志)。
+> **V2.0.1 重点修复**：修复连接虚拟 IP 时“刚连上就断开 / 连接错误”的根因——端口转发在 EasyTier 刚启动、目标节点路由尚未建立时就被创建，目标不可达时 EasyTier 会静默回退为直连宿主网络并失败。现在连接前会依次等待 EasyTier 启动、本机虚拟 IP 分配、目标节点出现在 `peer` / `route` 中，再建立本地转发并做真实端到端探活（失败自动清理并重试最多 3 次），验证通过后才改写连接地址。同时“自动连接”改为独立配置页，并在进入多人联机页时自动启动所选 TOML 配置。详见 [V2.0.1 更新日志](#v201-更新日志)。
 
 ## 功能特性
 
@@ -10,6 +10,7 @@
 - 首次启动自动从 GitHub 下载 EasyTier CLI（13个镜像加速），免安装
 - 在"对局域网开放"界面直接注入 EasyTier 配置按钮
 - 多配置管理：每个网络对应一个配置文件（如 `mc.toml`），不再使用版本号
+- 进入多人联机页自动启动单一 TOML 配置（独立“EasyTier 自动连接”配置页，可开关、立即启动、刷新配置列表）
 - 端口转发支持：策略 A（转发到虚拟端口）和策略 B（直连实际端口）
 - 实时日志显示，同时写入日志文件
 - 完整的 `/easytier` 服务端命令树
@@ -41,7 +42,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-构建产物位于 `build/libs/easytier-go-1.0.6.jar`
+构建产物位于 `build/libs/easytier-go-2.0.1.jar`，源码包为 `build/libs/easytier-go-2.0.1-sources.jar`
 
 ### 使用系统 Gradle
 
@@ -53,7 +54,7 @@ gradle build
 
 ## 安装方法
 
-1. 将构建好的 `easytier-go-1.0.6.jar` 放入 Minecraft 的 `mods` 文件夹
+1. 将构建好的 `easytier-go-2.0.1.jar` 放入 Minecraft 的 `mods` 文件夹
 2. 确保已安装 Fabric API
 3. 将 EasyTier 二进制放入 `src/main/resources/easytier/` 对应平台目录后重新构建，或手动放置到 `config/easytier-go/bin/`
 4. 启动游戏
@@ -94,9 +95,9 @@ resources/easytier/
    - 虚拟 IP 以 `easytier-cli peer` 输出中 `cost=Local` 的行为准，自动转换为标准 IPv4（不带 `/24` 掩码）
    - 该 IP 仅保存在内存中的全局变量里，不会写入 TOML 或其他数据文件
 7. 朋友在"直接连接"中输入该地址即可加入
-8. **加入方（1.0.5 起）**：建议在"添加服务器/编辑服务器"或"直接连接"界面把"自动连接"设为开。连接虚拟 IP 时模组会自动启动 EasyTier、等待虚拟 IP，并建立 `127.0.0.1:<本地端口>` 转发；如果已经手动启动 EasyTier，也可以直接连接。
+8. **加入方（2.0.1 起）**：不再需要按服务器设置“自动连接”开关。进入多人联机页时若 EasyTier 未运行，模组会自动启动“EasyTier 自动连接”配置页中选定的 TOML 配置（默认第一份）；连接虚拟 IP 时也会自动启动并建立 `127.0.0.1:<本地端口>` 转发。可在“添加服务器/编辑服务器”或“直接连接”界面点击“自动连接设置”按钮，打开独立配置页选择配置、开关自动启动/自动转发，或点击“立即启动”。首次使用仍需在配置界面手动启动一次并确认下载核心程序。
 
-> 无 TUN 模式下 JVM 本身不能主动访问虚拟 IP，1.0.5 的本地转发就是为解决这个问题而加入的。
+> 无 TUN 模式下 JVM 本身不能主动访问虚拟 IP，本地转发就是为解决这个问题而加入的。V2.0.1 起连接前会等待目标节点上线并验证转发可用，避免“刚连上就断开”。
 
 ### 端口转发策略
 
@@ -170,8 +171,11 @@ config/easytier-go/
 ├── configs/           # TOML 配置文件（<名称>.toml，如 mc.toml）
 ├── bin/               # 解压后的 EasyTier 二进制
 ├── logs/              # 日志文件
-└── active.json        # 活动配置记录
+├── active.json        # 活动配置记录
+└── autostart.json     # 多人游戏自动启动配置（单一 TOML 配置与开关）
 ```
+
+> 旧版按服务器保存的 `autoconnect.json` 只做一次性迁移：若其中存在已开启条目，其网络名称会成为新的全局自动启动配置，之后旧文件不再参与连接判断。
 
 TOML 配置示例：
 
@@ -229,13 +233,22 @@ easytier-mc/
     │   │   └── BinaryExtractor.java      # 二进制解压与权限设置
     │   ├── process/
     │   │   ├── EasyTierProcessManager.java  # 核心进程生命周期
-    │   │   └── EasyTierCliRunner.java       # CLI 命令封装
+    │   │   └── EasyTierCliRunner.java       # CLI 命令封装（含 waitForPeerIp）
     │   ├── client/
-    │   │   └── EasyTierConfigScreen.java # 配置界面
+    │   │   ├── EasyTierConfigScreen.java    # 主配置界面
+    │   │   ├── EasyTierAutoStartScreen.java # 自动连接独立配置页
+    │   │   ├── AutoStartConfig.java         # 自动启动配置（autostart.json）
+    │   │   ├── AutoStartManager.java        # 进入多人联机页自动启动
+    │   │   ├── EasyTierTunnelManager.java   # 本地端口转发与端到端探活
+    │   │   └── EasyTierConnectingScreen.java # 连接等待界面
     │   ├── command/
     │   │   └── EasyTierCommand.java      # /easytier 命令树
     │   ├── mixin/
-    │   │   └── OpenToLanScreenMixin.java # 按钮注入
+    │   │   ├── OpenToLanScreenMixin.java # 按钮注入
+    │   │   ├── AddServerScreenMixin.java
+    │   │   ├── DirectConnectScreenMixin.java
+    │   │   ├── ConnectScreenMixin.java
+    │   │   └── ClientConnectionMixin.java
     │   └── util/
     │       └── LogManager.java           # 日志管理
     └── resources/
@@ -256,6 +269,42 @@ easytier-mc/
 5. 中继服务器仅用于节点发现和中继，数据传输优先 P2P 直连
 6. 关闭游戏时模组会自动停止 EasyTier 进程
 7. Android 不支持本模组，请使用 EasyTier 官方 Android 应用建立虚拟网络后直接连接虚拟 IP
+
+## V2.0.1 更新日志
+
+### 修复：连接虚拟 IP 后立刻断开（严重）
+
+- **问题现象**：好友已启动 EasyTier 后，输入虚拟 IP 连接表现为“连接错误 / 刚连上就断开”，而不是连接超时；目标刚上线时必现，稍后重试偶尔成功。
+- **根本原因**：旧逻辑在 EasyTier 刚启动、目标节点的路由尚未建立时就创建端口转发。EasyTier 2.x 的端口转发在目标不可达时会静默回退为直连宿主网络并失败，本地转发端口虽然能接受连接，但数据到不了目标节点，Minecraft 连上后立即被关闭。
+- **修复方式**：
+  - 连接前依次等待：EasyTier 进程启动 → 本机虚拟 IP 分配（最多 20 秒）→ 目标虚拟 IP 出现在 `easytier-cli peer` 或 `easytier-cli route` 中（最多 20 秒）；
+  - 建立 `127.0.0.1:<本地端口> -> <目标虚拟IP>:<端口>` 转发后做真实端到端探活：读到数据或读超时视为成功，读到 EOF / 被关闭视为失败，失败会清理转发并重试最多 3 次；
+  - 只有验证通过才把 Minecraft 实际连接地址改写为 `127.0.0.1:<本地端口>`，失败时等待界面显示明确原因；
+  - 新增 `EasyTierCliRunner.waitForPeerIp`、`EasyTierTunnelManager.reset()`；服务器列表 ping 在 EasyTier 已运行时也会建立并探活本地转发。
+
+### 变更：“自动连接”改为独立配置页
+
+- 移除按服务器地址保存的“自动连接”开关，不再需要给每个服务器单独设置。
+- “添加服务器/编辑服务器”“直接连接”界面原来放开关的位置改为“自动连接设置”按钮，统一打开 `EasyTierAutoStartScreen`。
+- 配置页可选择自动启动的单一 TOML 配置（默认第一份），并设置：进入多人游戏时自动启动、连接虚拟 IP 时自动转发、房主为好友建立虚拟端口转发、好友连接虚拟端口（默认 25565）；配置保存在 `config/easytier-go/autostart.json`。
+
+### 新增：进入多人联机页自动启动
+
+- 客户端 tick 检测切换到多人游戏主界面，若 EasyTier 未运行则自动启动所选配置；启动后刷新 peer 缓存，停留在多人界面时每 2 秒刷新一次。
+- 启动方式改为直接使用用户保存的 TOML 配置（`easytier-core -c <toml>`），不再用界面字段重建配置。
+- 没有配置时在日志提示先保存一份配置；核心程序尚未下载时不会静默下载，会提示先在配置界面手动启动一次确认下载。
+
+### 修复：房主侧端口转发
+
+- 虚拟端口与 MC 实际端口相同、或关闭端口转发时，不再添加多余规则，界面显示直连地址 `虚拟IP:MC实际端口`。
+- 清理旧规则时只清理 `0.0.0.0` 的同端口规则，不再误删其它 `127.0.0.1` 转发规则。
+- “转发地址”显示“已生效 / 直连模式 / 等待对局域网开放 / 未生效正在自动重试”。
+
+### 其他
+
+- 旧版 `autoconnect.json` 会一次性迁移：已开启条目的网络名称会成为新的全局自动启动配置，旧文件不再参与连接判断。
+- V1.0.6 的内置服务器端口轮询、服务器列表 ping 转发与界面修复全部保留。
+- 版本号统一升级为 `2.0.1`。
 
 ## V1.0.6 更新日志
 

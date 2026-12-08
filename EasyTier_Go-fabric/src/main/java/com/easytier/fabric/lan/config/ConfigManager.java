@@ -113,6 +113,16 @@ public class ConfigManager {
     }
 
     /**
+     * 查找网络对应的配置文件路径（供自动启动等按文件启动的场景使用）。
+     */
+    public Path getConfigFile(String networkName) {
+        if (networkName == null || networkName.isEmpty()) {
+            return null;
+        }
+        return findConfigFile(networkName);
+    }
+
+    /**
      * 查找网络对应的配置文件。
      * 优先使用新格式 <名称>.toml；如果迁移失败或文件是后来放入的，
      * 回退到旧格式 <名称>_v<主>.<次>.toml 中版本最高的一个。
