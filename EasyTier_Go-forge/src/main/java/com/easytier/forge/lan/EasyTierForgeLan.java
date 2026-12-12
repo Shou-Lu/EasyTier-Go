@@ -59,8 +59,9 @@ public class EasyTierForgeLan {
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
-                EasyTierService.getInstance().stop();
-            } catch (Exception ignored) {
+                // 关机钩子不能阻塞：只快速终止进程，不逐条走 CLI 清理
+                EasyTierService.getInstance().stopFast();
+            } catch (Throwable ignored) {
             }
         }, "easytier-shutdown"));
 
@@ -85,8 +86,9 @@ public class EasyTierForgeLan {
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
         try {
-            EasyTierService.getInstance().stop();
-        } catch (Exception ignored) {
+            // 回标题/退出时不能阻塞服务器线程
+            EasyTierService.getInstance().stopFast();
+        } catch (Throwable ignored) {
         }
         currentServer = null;
     }
@@ -136,6 +138,11 @@ public class EasyTierForgeLan {
         String startSecret = cfg.getNetworkSecret() != null ? cfg.getNetworkSecret() : "";
         String startDev = cfg.getDevName() != null ? cfg.getDevName() : "et_forge";
         boolean startDhcp = cfg.isDhcp();
+
+        if (!service.getProcessManager().isBinaryReady()) {
+            LOGGER.warn("EasyTier 核心程序尚未下载，跳过世界自启动。请在游戏内配置界面手动启动一次以完成下载。");
+            return;
+        }
 
         LOGGER.info("自动启动 EasyTier: {}", startName);
 

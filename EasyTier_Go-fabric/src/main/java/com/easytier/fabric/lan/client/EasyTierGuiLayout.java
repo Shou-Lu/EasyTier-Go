@@ -9,7 +9,10 @@ import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableTextContent;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -31,6 +34,9 @@ public final class EasyTierGuiLayout {
     public static final int BUTTON_H = 20;
     /** 行间距 */
     public static final int ROW_GAP = 4;
+    /** 控件图遍历深度上限（防御异常容器） */
+    private static final int MAX_DEPTH = 32;
+
     /** 距离屏幕边缘的最小留白 */
     public static final int EDGE = 4;
     /** findFreeRow 表示整屏没有任何可用空行 */
@@ -49,21 +55,29 @@ public final class EasyTierGuiLayout {
         if (screen == null) {
             return out;
         }
+        // 防御：用身份集 + 深度上限防止任何异常控件图导致无限递归 / StackOverflowError
+        Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Element child : screen.children()) {
-            collectInto(child, out);
+            collectInto(child, out, visited, 0);
         }
         return out;
     }
 
-    private static void collectInto(Object element, List<ClickableWidget> out) {
+    private static void collectInto(Object element, List<ClickableWidget> out,
+                                    Set<Object> visited, int depth) {
+        if (element == null || depth > MAX_DEPTH || !visited.add(element)) {
+            return;
+        }
         if (element instanceof ClickableWidget widget) {
-            out.add(widget);
+            if (!out.contains(widget)) {
+                out.add(widget);
+            }
         }
         if (element instanceof LayoutWidget layout) {
-            layout.forEachElement(child -> collectInto(child, out));
+            layout.forEachElement(child -> collectInto(child, out, visited, depth + 1));
         } else if (element instanceof ParentElement parent) {
             for (Element child : parent.children()) {
-                collectInto(child, out);
+                collectInto(child, out, visited, depth + 1);
             }
         }
     }

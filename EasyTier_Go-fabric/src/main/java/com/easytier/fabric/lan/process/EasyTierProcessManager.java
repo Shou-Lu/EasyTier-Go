@@ -343,6 +343,39 @@ public class EasyTierProcessManager {
         }
     }
 
+
+    /**
+     * 快速停止（用于游戏退出 / 服务器 stopping 等不能阻塞的时机）。
+     *
+     * 与 {@link #stop()} 的区别：不逐条调用 easytier-cli 移除端口转发
+     * （每条都要启动一次 CLI 进程，最坏 5 秒），只终止进程并清空内存状态。
+     * 端口转发规则随进程一起消失。
+     */
+    public synchronized void stopFast() {
+        Process p = currentProcess;
+        if (p != null && p.isAlive()) {
+            try {
+                p.destroy();
+                if (!p.waitFor(1, TimeUnit.SECONDS)) {
+                    p.destroyForcibly();
+                }
+            } catch (InterruptedException e) {
+                p.destroyForcibly();
+                Thread.currentThread().interrupt();
+            }
+        }
+        running.set(false);
+        currentProcess = null;
+        currentConfig = null;
+        virtualIp = null;
+        EasyTierCliRunner.clearGlobalVirtualIp();
+        activePortForwards.clear();
+        if (logReaderThread != null) {
+            logReaderThread.interrupt();
+            logReaderThread = null;
+        }
+    }
+
     /**
      * 添加端口转发规则
      */

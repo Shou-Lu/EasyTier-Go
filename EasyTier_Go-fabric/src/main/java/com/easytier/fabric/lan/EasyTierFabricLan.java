@@ -52,7 +52,12 @@ public class EasyTierFabricLan implements ModInitializer {
             onServerStarted(server);
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            EasyTierService.getInstance().stop();
+            // 退出/回标题时不能阻塞服务器线程：只做快速终止，不逐条走 CLI 清理
+            try {
+                EasyTierService.getInstance().stopFast();
+            } catch (Throwable t) {
+                LOGGER.warn("停止 EasyTier 时出现异常（已忽略）: {}", t.getMessage());
+            }
             currentServer = null;
         });
 
@@ -67,41 +72,64 @@ public class EasyTierFabricLan implements ModInitializer {
             return;
         }
 
-        EasyTierService service = EasyTierService.getInstance();
-        ConfigManager cm = service.getConfigManager();
-
-        // 检查全局自动启动开关
-        if (!cm.isAutoStartOnWorldLoad()) {
-            return;
-        }
-
-        // 读取世界级 active.json
-        String worldName = server.getSaveProperties().getLevelName();
-        ConfigManager.ActiveConfig active = cm.readWorldActive(worldName);
-        if (active == null || active.network_name == null || active.network_name.isEmpty()) {
-            return;
-        }
-        if (!active.auto_start) {
-            return;
-        }
-
-        TomlConfig cfg = cm.loadConfig(active.network_name);
-        if (cfg != null && !cfg.isCorrupted()) {
-            String startName = cfg.getNetworkName() != null && !cfg.getNetworkName().isEmpty()
-                    ? cfg.getNetworkName() : active.network_name;
-            LOGGER.info("自动启动 EasyTier: {}", startName);
-            boolean started = service.start(
-                    startName,
-                    cfg.getRelayServer() != null ? cfg.getRelayServer() : "",
-                    cfg.getNetworkSecret() != null ? cfg.getNetworkSecret() : "",
-                    cfg.getDevName() != null ? cfg.getDevName() : "et_fabric",
-                    cfg.isDhcp());
-            if (!started) {
-                LOGGER.error("自动启动 EasyTier 失败: {}", startName);
+        final EasyTierService service;
+        final ConfigManager cm;
+        final String worldName;
+        final ConfigManager.ActiveConfig active;
+        final TomlConfig cfg;
+        try {
+            service = EasyTierService.getInstance();
+            cm = service.getConfigManager();
+            if (!cm.isAutoStartOnWorldLoad()) {
+                return;
             }
-        } else {
-            LOGGER.warn("自动启动配置不存在或已损坏: {}", active.network_name);
+            worldName = server.getSaveProperties().getLevelName();
+            active = cm.readWorldActive(worldName);
+            if (active == null || active.network_name == null || active.network_name.isEmpty()
+                    || !active.auto_start) {
+                return;
+            }
+            cfg = cm.loadConfig(active.network_name);
+            if (cfg == null || cfg.isCorrupted()) {
+                LOGGER.warn("自动启动配置不存在或已损坏: {}", active.network_name);
+                return;
+            }
+        } catch (Throwable t) {
+            // 自动启动是可选功能，任何异常都不能影响世界加载
+            LOGGER.warn("检查 EasyTier 世界自启动时失败（已忽略）: {}", t.toString());
+            return;
         }
+
+        // 核心程序未就绪时不要在加载世界时联网下载（会卡死服务器线程），只提示一次
+        if (!service.getProcessManager().isBinaryReady()) {
+            LOGGER.warn("EasyTier 核心程序尚未下载，跳过世界自启动。"
+                    + "请在游戏内 EasyTier 配置界面手动启动一次以完成下载。");
+            service.getLogManager().warn("核心程序未就绪，已跳过世界加载自动启动");
+            return;
+        }
+
+        final String startName = cfg.getNetworkName() != null && !cfg.getNetworkName().isEmpty()
+                ? cfg.getNetworkName() : active.network_name;
+        final String startRelay = cfg.getRelayServer() != null ? cfg.getRelayServer() : "";
+        final String startSecret = cfg.getNetworkSecret() != null ? cfg.getNetworkSecret() : "";
+        final String startDev = cfg.getDevName() != null ? cfg.getDevName() : "et_fabric";
+        final boolean startDhcp = cfg.isDhcp();
+
+        LOGGER.info("自动启动 EasyTier: {}", startName);
+
+        // 启动流程包含进程清理、等待与可能的下载，必须放到后台线程，
+        // 否则会阻塞服务器主线程导致世界加载卡死（看门狗 / 玩家强退损坏存档）。
+        Thread starter = new Thread(() -> {
+            try {
+                if (!service.start(startName, startRelay, startSecret, startDev, startDhcp)) {
+                    LOGGER.error("自动启动 EasyTier 失败: {}", startName);
+                }
+            } catch (Throwable t) {
+                LOGGER.error("自动启动 EasyTier 异常: " + startName, t);
+            }
+        }, "easytier-autostart");
+        starter.setDaemon(true);
+        starter.start();
     }
 
     public static MinecraftServer getCurrentServer() {

@@ -59,7 +59,11 @@ public class EasyTierFabricLanClient implements ClientModInitializer {
 
         // 客户端退出时停止进程
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-            EasyTierService.getInstance().stop();
+            // 关游戏时不能阻塞渲染/主线程
+            try {
+                EasyTierService.getInstance().stopFast();
+            } catch (Throwable ignored) {
+            }
         });
     }
 }

@@ -445,6 +445,23 @@ public class EasyTierService {
     }
 
     /**
+     * 快速停止（不阻塞调用线程，不逐条清理 CLI 端口转发）。
+     * 用于游戏退出、服务器 stopping、关机钩子等不能卡住的时机。
+     */
+    public synchronized void stopFast() {
+        try {
+            processManager.stopFast();
+        } catch (Throwable ignored) {
+        }
+        this.currentNetworkName = "";
+        this.currentRelayServer = "";
+        this.currentConfigFile = "";
+        this.currentInstanceId = "";
+        this.peerCount = -1;
+        com.easytier.forge.lan.client.EasyTierTunnelManager.reset();
+    }
+
+    /**
      * 清理所有残留的 easytier-core 进程
      */
     public synchronized void cleanupAllProcesses() {

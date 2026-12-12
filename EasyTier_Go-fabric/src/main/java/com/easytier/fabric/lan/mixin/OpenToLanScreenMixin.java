@@ -31,44 +31,49 @@ public abstract class OpenToLanScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("TAIL"))
     private void easytier$addConfigButton(CallbackInfo ci) {
-        PlatformDetector.detect();
-        if (!PlatformDetector.isSupported()) {
-            return;
-        }
-
-        List<ClickableWidget> widgets = EasyTierGuiLayout.collectWidgets(this);
-
-        ClickableWidget anchor = EasyTierGuiLayout.findByKeys(widgets, "lanServer.start", "gui.cancel");
-        if (anchor == null) {
-            anchor = EasyTierGuiLayout.bottomMost(widgets, w -> w.getWidth() >= 100 && w.getHeight() <= 30);
-        }
-
-        int buttonW = Math.min(200, Math.max(120, this.width - 40));
-        int x = (this.width - buttonW) / 2;
-        int preferred = anchor != null ? EasyTierGuiLayout.above(anchor) : this.height - 52;
-        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, this.height, widgets);
-        boolean compact = false;
-        if (y == EasyTierGuiLayout.NO_ROW) {
-            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
-            if (spot == null) {
+        try {
+            PlatformDetector.detect();
+            if (!PlatformDetector.isSupported()) {
                 return;
             }
-            x = spot[0];
-            y = spot[1];
-            buttonW = EasyTierGuiLayout.COMPACT;
-            compact = true;
+
+            List<ClickableWidget> widgets = EasyTierGuiLayout.collectWidgets(this);
+
+            ClickableWidget anchor = EasyTierGuiLayout.findByKeys(widgets, "lanServer.start", "gui.cancel");
+            if (anchor == null) {
+                anchor = EasyTierGuiLayout.bottomMost(widgets, w -> w.getWidth() >= 100 && w.getHeight() <= 30);
+            }
+
+            int buttonW = Math.min(200, Math.max(120, this.width - 40));
+            int x = (this.width - buttonW) / 2;
+            int preferred = anchor != null ? EasyTierGuiLayout.above(anchor) : this.height - 52;
+            int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, this.height, widgets);
+            boolean compact = false;
+            if (y == EasyTierGuiLayout.NO_ROW) {
+                int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
+                if (spot == null) {
+                    return;
+                }
+                x = spot[0];
+                y = spot[1];
+                buttonW = EasyTierGuiLayout.COMPACT;
+                compact = true;
+            }
+
+            ButtonWidget easyTierButton = ButtonWidget.builder(
+                            EasyTierLang.buttonOpenConfig(),
+                            btn -> {
+                                if (this.client != null) {
+                                    this.client.setScreen(new EasyTierConfigScreen(this));
+                                }
+                            })
+                    .dimensions(x, y, buttonW, EasyTierGuiLayout.BUTTON_H)
+                    .build();
+
+            this.addDrawableChild(easyTierButton);
+        } catch (Throwable t) {
+            // 注入失败绝不影响游戏：仅记录日志
+            com.easytier.fabric.lan.EasyTierFabricLan.LOGGER.warn("EasyTier 界面注入失败（已忽略）: {}", t.toString());
         }
-
-        ButtonWidget easyTierButton = ButtonWidget.builder(
-                        EasyTierLang.buttonOpenConfig(),
-                        btn -> {
-                            if (this.client != null) {
-                                this.client.setScreen(new EasyTierConfigScreen(this));
-                            }
-                        })
-                .dimensions(x, y, buttonW, EasyTierGuiLayout.BUTTON_H)
-                .build();
-
-        this.addDrawableChild(easyTierButton);
     }
 }
