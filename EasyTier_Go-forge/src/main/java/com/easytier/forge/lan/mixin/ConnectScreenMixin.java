@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * 关键修复：no-tun + smoltcp 模式下 JVM 无法直接连接虚拟 IP。
  * 在真正发起连接前，把虚拟 IP 连接改写到本机 127.0.0.1:<端口转发>，
@@ -23,6 +25,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ConnectScreenMixin {
 
     private static final ThreadLocal<Boolean> EASYTIER_BYPASS = new ThreadLocal<>();
+
+    /** 一次性日志：确认 mixin 真的加载并生效了。 */
+    private static final AtomicBoolean ACTIVE_LOGGED = new AtomicBoolean(false);
 
     // 生产环境 Forge 1.20.1 运行在 SRG 命名空间；直接使用 SRG 方法名并关闭 remap，
     // 这样无需 refmap，也不会被 reobfJar 二次改名。
@@ -38,6 +43,10 @@ public abstract class ConnectScreenMixin {
         }
         String host = address.getHost();
         int port = address.getPort();
+        if (ACTIVE_LOGGED.compareAndSet(false, true)) {
+            com.easytier.forge.lan.EasyTierForgeLan.LOGGER.info(
+                    "EasyTier mixin 已生效：ConnectScreen.startConnecting 拦截可用");
+        }
         if (EasyTierTunnelManager.isLoopback(host)) {
             return;
         }

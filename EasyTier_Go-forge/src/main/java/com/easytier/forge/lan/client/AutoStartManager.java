@@ -89,6 +89,7 @@ public final class AutoStartManager {
             } else if (Boolean.TRUE.equals(ok)) {
                 service.getLogManager().info("自动启动完成: " + name);
                 service.refreshPeerIpsAsync();
+                refreshMultiplayerListIfVisible();
             } else {
                 service.getLogManager().warn("自动启动失败，请查看日志或手动在配置界面启动");
             }
@@ -153,6 +154,28 @@ public final class AutoStartManager {
             return EasyTierService.getInstance();
         } catch (IllegalStateException e) {
             return null;
+        }
+    }
+
+    /**
+     * EasyTier 就绪后，如果还停在多人游戏列表，重建一次界面以重新 ping 服务器。
+     * 否则列表会一直显示进界面那一刻（EasyTier 尚未就绪）的失败状态。
+     */
+    private static void refreshMultiplayerListIfVisible() {
+        try {
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+            if (mc == null) {
+                return;
+            }
+            mc.execute(() -> {
+                try {
+                    if (mc.screen instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen list) {
+                        mc.setScreen(new net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen(list));
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
         }
     }
 }

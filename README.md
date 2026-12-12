@@ -76,6 +76,26 @@
 - 模组内源码、GitHub、问题追踪链接统一为 <https://github.com/Shou-Lu/EasyTier-Go>。
 - 版本号统一升级为 `2.0.4`。
 
+### V2.0.4 二次修订：Forge 端真正的连接故障
+
+真机端到端验证（MCAC 整合包 + 真实服务器）确认：EasyTier 网络与端口转发链路完全正常——
+手动建立 `127.0.0.1:25566 -> 10.126.126.1:25565` 转发后，能直接收到服务器真实状态响应。
+
+问题在于 **Forge 生产环境从未加载本模组的 mixin 配置**：此前只声明了 `MANIFEST.MF` 的
+`MixinConfigs`（Fabric 约定），而 Forge 1.20.1 必须在 `mods.toml` 中使用 `[[mixins]]`。
+配置未注册 → mixin 静默不生效 → `Connection.connectToServer` / `ConnectScreen.startConnecting`
+的虚拟 IP 拦截从未执行 → 客户端直接连 `10.x.x.x` → “无法连接至服务器”。
+
+修复后日志会各出现一次确认行：
+
+```text
+EasyTier mixin 已生效：Connection.connectToServer 拦截可用
+EasyTier mixin 已生效：ConnectScreen.startConnecting 拦截可用
+```
+
+同时：自动启动完成且仍停留在多人游戏列表时，会自动重开列表重新 ping，避免列表停留在
+“进入界面时 EasyTier 尚未就绪”的失败状态。
+
 ## 功能特性
 
 - 游戏内一键配置 EasyTier 网络，无需手动操作命令行
