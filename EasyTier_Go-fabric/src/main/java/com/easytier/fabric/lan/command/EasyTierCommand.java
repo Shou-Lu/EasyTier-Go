@@ -199,6 +199,14 @@ public class EasyTierCommand {
             return 0;
         }
 
+        // 核心未下载时不要在服务器线程上同步下载：专用服务器的 max-tick-time 看门狗
+        // 会在 60 秒后把服务器判定为卡死并直接退出，这里改为后台下载并提示稍后重试。
+        if (!service.getProcessManager().isBinaryReady()) {
+            service.ensureBinaryAsync();
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.downloading_core"));
+            return 0;
+        }
+
         boolean ok = service.start(name, relay, secret, "et_fabric", true);
         if (ok) {
             String fileName = FileSanitizer.sanitize(name) + ".toml";

@@ -100,12 +100,18 @@ public class EasyTierFabricLan implements ModInitializer {
             return;
         }
 
-        // 核心程序未就绪时不要在加载世界时联网下载（会卡死服务器线程），只提示一次
+        // 核心程序未就绪时的处理：
+        // - 专用服务器没有图形界面，无法“先手动启动一次”，必须允许后台自动下载，否则自启动永远不生效；
+        // - 单机/局域网（集成服务器）保持不静默下载，提示玩家在配置界面手动启动一次。
         if (!service.getProcessManager().isBinaryReady()) {
-            LOGGER.warn("EasyTier 核心程序尚未下载，跳过世界自启动。"
-                    + "请在游戏内 EasyTier 配置界面手动启动一次以完成下载。");
-            service.getLogManager().warn("核心程序未就绪，已跳过世界加载自动启动");
-            return;
+            if (!server.isDedicated()) {
+                LOGGER.warn("EasyTier 核心程序尚未下载，已跳过世界自启动。"
+                        + "请先在游戏内 EasyTier 配置界面手动启动一次以完成下载。");
+                service.getLogManager().warn("核心程序未就绪，已跳过世界加载自动启动");
+                return;
+            }
+            LOGGER.info("EasyTier 核心程序尚未下载，将在后台自动下载（不阻塞服务器启动）");
+            service.getLogManager().info("核心程序未就绪，开始后台自动下载");
         }
 
         final String startName = cfg.getNetworkName() != null && !cfg.getNetworkName().isEmpty()

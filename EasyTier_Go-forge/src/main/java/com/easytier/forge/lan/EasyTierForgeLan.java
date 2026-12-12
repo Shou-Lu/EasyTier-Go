@@ -139,9 +139,14 @@ public class EasyTierForgeLan {
         String startDev = cfg.getDevName() != null ? cfg.getDevName() : "et_forge";
         boolean startDhcp = cfg.isDhcp();
 
+        // 专用服务器没有图形界面，必须允许后台自动下载，否则自启动永远不生效；
+        // 单机/局域网保持不静默下载（提示玩家在配置界面手动启动一次）。
         if (!service.getProcessManager().isBinaryReady()) {
-            LOGGER.warn("EasyTier 核心程序尚未下载，跳过世界自启动。请在游戏内配置界面手动启动一次以完成下载。");
-            return;
+            if (!server.isDedicatedServer()) {
+                LOGGER.warn("EasyTier 核心程序尚未下载，跳过世界自启动。请在游戏内配置界面手动启动一次以完成下载。");
+                return;
+            }
+            LOGGER.info("EasyTier 核心程序尚未下载，将在后台自动下载（不阻塞服务器启动）");
         }
 
         LOGGER.info("自动启动 EasyTier: {}", startName);
