@@ -21,7 +21,7 @@ public class EasyTierConnectingScreen extends Screen {
     private Button actionButton;
 
     public EasyTierConnectingScreen(Screen parent, String target) {
-        super(Component.literal("EasyTier 联机"));
+        super(EasyTierLang.titleConnecting());
         this.parent = parent;
         this.target = target;
         this.status = "正在准备 EasyTier 网络...";
@@ -30,7 +30,7 @@ public class EasyTierConnectingScreen extends Screen {
     @Override
     protected void init() {
         int y = this.height / 2 + 34;
-        this.actionButton = Button.builder(Component.literal("取消"), btn -> onCancel())
+        this.actionButton = Button.builder(EasyTierLang.buttonCancel(), btn -> onCancel())
                 .bounds(this.width / 2 - 60, y, 120, 20)
                 .build();
         this.addRenderableWidget(this.actionButton);
@@ -40,14 +40,14 @@ public class EasyTierConnectingScreen extends Screen {
         this.status = status != null ? status : "";
         this.error = null;
         if (this.actionButton != null) {
-            this.actionButton.setMessage(Component.literal("取消"));
+            this.actionButton.setMessage(EasyTierLang.buttonCancel());
         }
     }
 
     public void setError(String error) {
         this.error = error != null ? error : "未知错误";
         if (this.actionButton != null) {
-            this.actionButton.setMessage(Component.literal("返回"));
+            this.actionButton.setMessage(EasyTierLang.buttonBack());
         }
     }
 
@@ -62,7 +62,7 @@ public class EasyTierConnectingScreen extends Screen {
         this.renderBackground(graphics);
         graphics.drawCenteredString(this.font, this.title,
                 this.width / 2, this.height / 2 - 58, 0xFFFFFF);
-        graphics.drawCenteredString(this.font, Component.literal("目标: " + this.target),
+        graphics.drawCenteredString(this.font, EasyTierLang.labelTarget(this.target),
                 this.width / 2, this.height / 2 - 38, 0xA0A0A0);
 
         if (this.error != null) {

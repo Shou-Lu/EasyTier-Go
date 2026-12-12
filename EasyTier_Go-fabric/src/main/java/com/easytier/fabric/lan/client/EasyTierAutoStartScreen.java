@@ -19,6 +19,10 @@ import java.util.List;
  */
 public class EasyTierAutoStartScreen extends Screen {
 
+    private static String trs(String key, Object... args) {
+        return EasyTierLang.trs(key, args);
+    }
+
     private final Screen parent;
     private final EasyTierService service;
 
@@ -39,7 +43,7 @@ public class EasyTierAutoStartScreen extends Screen {
     private int listX, listY, listW, listH;
     private int rightX, rightW, rightY;
 
-    private String message = "";
+    private Text message = Text.empty();
     private int messageColor = 0xA0A0A0;
 
     private static final int MARGIN = 6;
@@ -47,7 +51,7 @@ public class EasyTierAutoStartScreen extends Screen {
     private static final int ROW_H = 20;
 
     public EasyTierAutoStartScreen(Screen parent) {
-        super(Text.literal("EasyTier 自动连接配置"));
+        super(EasyTierLang.titleAutoStart());
         this.parent = parent;
         this.service = EasyTierService.getInstance();
     }
@@ -91,33 +95,33 @@ public class EasyTierAutoStartScreen extends Screen {
 
         // ===== 右栏：状态 + 开关 =====
         statusText = new TextWidget(rightX, rightY, rightW, 10,
-                Text.literal("状态: 检测中..."), this.textRenderer);
+                EasyTierLang.labelStatusValue(EasyTierLang.statusDetecting()), this.textRenderer);
         statusText.alignLeft();
         this.addDrawableChild(statusText);
         rightY += 13;
 
         hintText = new TextWidget(rightX, rightY, rightW, 10,
-                Text.literal("未选择时默认使用列表第一份 TOML"), this.textRenderer);
+                EasyTierLang.msgAutoStartScreenHint(), this.textRenderer);
         hintText.alignLeft();
         hintText.setTextColor(0x808080);
         this.addDrawableChild(hintText);
         rightY += 18;
 
-        autoStartToggle = addToggle(rightX, rightY, rightW, "进入多人游戏时自动启动",
+        autoStartToggle = addToggle(rightX, rightY, rightW, trs("easytier.label.autostart_on_enter"),
                 config.enabled, true, value -> {
                     config.enabled = value;
                     config.save();
                 });
         rightY += ROW_H + GAP;
 
-        autoTunnelToggle = addToggle(rightX, rightY, rightW, "连接虚拟IP时自动转发",
+        autoTunnelToggle = addToggle(rightX, rightY, rightW, trs("easytier.label.tunnel_on_connect"),
                 config.autoTunnel, true, value -> {
                     config.autoTunnel = value;
                     config.save();
                 });
         rightY += ROW_H + GAP;
 
-        serverForwardToggle = addToggle(rightX, rightY, rightW, "房主为好友建立虚拟端口转发",
+        serverForwardToggle = addToggle(rightX, rightY, rightW, trs("easytier.label.host_forward_toggle"),
                 config.serverPortForward, true, value -> {
                     config.serverPortForward = value;
                     config.save();
@@ -127,7 +131,7 @@ public class EasyTierAutoStartScreen extends Screen {
 
         int fieldW = Math.min(90, Math.max(50, rightW / 2));
         TextWidget portLabel = new TextWidget(rightX, rightY, rightW, 10,
-                Text.literal("好友连接虚拟端口"), this.textRenderer);
+                EasyTierLang.tr("easytier.label.port_hint"), this.textRenderer);
         portLabel.alignLeft();
         this.addDrawableChild(portLabel);
         rightY += 11;
@@ -150,24 +154,24 @@ public class EasyTierAutoStartScreen extends Screen {
 
         // ===== 右栏操作按钮 =====
         int halfW = Math.max(60, (rightW - GAP) / 2);
-        startButton = addButton(rightX, rightY, halfW, ROW_H, "立即启动", btn -> onStart());
-        stopButton = addButton(rightX + halfW + GAP, rightY, halfW, ROW_H, "停止", btn -> onStop());
+        startButton = addButton(rightX, rightY, halfW, ROW_H, trs("easytier.button.start_now"), btn -> onStart());
+        stopButton = addButton(rightX + halfW + GAP, rightY, halfW, ROW_H, trs("easytier.button.stop"), btn -> onStop());
         rightY += ROW_H + GAP;
-        addButton(rightX, rightY, halfW, ROW_H, "保存设置", btn -> onSave());
-        addButton(rightX + halfW + GAP, rightY, halfW, ROW_H, "完整配置", btn -> onOpenFullConfig());
+        addButton(rightX, rightY, halfW, ROW_H, trs("easytier.button.save_settings"), btn -> onSave());
+        addButton(rightX + halfW + GAP, rightY, halfW, ROW_H, trs("easytier.button.full_config"), btn -> onOpenFullConfig());
 
         // ===== 底部按钮 =====
         int bottomY = this.height - ROW_H - 8;
         int totalW = Math.min(this.width - MARGIN * 2, 420);
         int btnW = Math.max(70, (totalW - GAP * 3) / 4);
         int bx = (this.width - (btnW * 4 + GAP * 3)) / 2;
-        addButton(bx, bottomY, btnW, ROW_H, "保存并返回", btn -> onSaveAndClose());
+        addButton(bx, bottomY, btnW, ROW_H, trs("easytier.button.save_and_back"), btn -> onSaveAndClose());
         bx += btnW + GAP;
-        addButton(bx, bottomY, btnW, ROW_H, "刷新列表", btn -> refreshList());
+        addButton(bx, bottomY, btnW, ROW_H, trs("easytier.button.refresh_list"), btn -> refreshList());
         bx += btnW + GAP;
-        addButton(bx, bottomY, btnW, ROW_H, "完整配置", btn -> onOpenFullConfig());
+        addButton(bx, bottomY, btnW, ROW_H, trs("easytier.button.full_config"), btn -> onOpenFullConfig());
         bx += btnW + GAP;
-        addButton(bx, bottomY, btnW, ROW_H, "返回", btn -> onClose());
+        addButton(bx, bottomY, btnW, ROW_H, trs("easytier.button.back"), btn -> onClose());
 
         // ===== 错误/提示行 =====
         errorText = new TextWidget(MARGIN, bottomY - 12, this.width - MARGIN * 2, 10,
@@ -183,7 +187,7 @@ public class EasyTierAutoStartScreen extends Screen {
                                                    boolean initial, boolean tooltip,
                                                    java.util.function.Consumer<Boolean> onChange) {
         CyclingButtonWidget<Boolean> button = CyclingButtonWidget.<Boolean>builder(
-                        value -> Text.literal(value ? "开" : "关"))
+                        value -> EasyTierLang.toggle(value))
                 .values(List.of(true, false))
                 .initially(initial)
                 .build(x, y, w, ROW_H, Text.literal(label), (btn, value) -> onChange.accept(value));
@@ -215,9 +219,9 @@ public class EasyTierAutoStartScreen extends Screen {
         }
         configList.updateEntries(names, selectedName);
         if (names.isEmpty()) {
-            setMessage("没有可用配置：请先到 EasyTier 联机配置界面保存一份 TOML 配置", 0xFFAA00);
+            setMessage(EasyTierLang.msgNoConfigSaveFirst(), 0xFFAA00);
         } else if (sessionMessageStale()) {
-            setMessage("已选择自动启动配置: " + selectedName, 0x55FF55);
+            setMessage(EasyTierLang.msgSelectedAutoStart(selectedName), 0x55FF55);
         }
     }
 
@@ -245,7 +249,7 @@ public class EasyTierAutoStartScreen extends Screen {
     private void onSave() {
         syncToConfig();
         AutoStartManager.applyPreferences(service, config);
-        setMessage("设置已保存", 0x55FF55);
+        setMessage(EasyTierLang.msgSettingsSaved(), 0x55FF55);
     }
 
     private void onSaveAndClose() {
@@ -256,30 +260,30 @@ public class EasyTierAutoStartScreen extends Screen {
     private void onStart() {
         syncToConfig();
         if (service.isRunning()) {
-            setMessage("EasyTier 正在运行（" + service.getCurrentConfigFile() + "），请先停止", 0xFFAA00);
+            setMessage(EasyTierLang.msgAlreadyRunning(service.getCurrentConfigFile()), 0xFFAA00);
             return;
         }
         String name = config.resolveConfigName(service.getConfigManager());
         if (name.isEmpty()) {
-            setMessage("没有可用配置，请先在 EasyTier 联机配置界面保存配置", 0xFF5555);
+            setMessage(EasyTierLang.msgNoConfigShort(), 0xFF5555);
             return;
         }
         selectedName = name;
         config.configName = name;
         config.save();
         AutoStartManager.applyPreferences(service, config);
-        setMessage("正在启动 " + name + "...", 0xFFFF55);
+        setMessage(EasyTierLang.msgStartingTarget(name), 0xFFFF55);
         service.startFromConfigAsync(name).whenComplete((ok, ex) -> {
             if (this.client == null) {
                 return;
             }
             this.client.execute(() -> {
                 if (ex != null) {
-                    setMessage("启动失败: " + ex.getMessage(), 0xFF5555);
+                    setMessage(EasyTierLang.msgStartFailedDetail(ex.getMessage()), 0xFF5555);
                 } else if (Boolean.TRUE.equals(ok)) {
-                    setMessage("已启动: " + name, 0x55FF55);
+                    setMessage(EasyTierLang.msgStarted(name), 0x55FF55);
                 } else {
-                    setMessage("启动失败，请查看 EasyTier 日志", 0xFF5555);
+                    setMessage(EasyTierLang.msgStartFailedLog(), 0xFF5555);
                 }
                 updateButtonStates();
             });
@@ -288,19 +292,19 @@ public class EasyTierAutoStartScreen extends Screen {
 
     private void onStop() {
         if (!service.isRunning()) {
-            setMessage("EasyTier 未运行", 0xFFAA00);
+            setMessage(EasyTierLang.msgNotRunning(), 0xFFAA00);
             return;
         }
-        setMessage("正在停止...", 0xFFFF55);
+        setMessage(EasyTierLang.msgStopping(), 0xFFFF55);
         service.stopAsync().whenComplete((v, ex) -> {
             if (this.client == null) {
                 return;
             }
             this.client.execute(() -> {
                 if (ex != null) {
-                    setMessage("停止失败: " + ex.getMessage(), 0xFF5555);
+                    setMessage(EasyTierLang.msgStopFailedDetail(ex.getMessage()), 0xFF5555);
                 } else {
-                    setMessage("已停止", 0x55FF55);
+                    setMessage(EasyTierLang.msgStopped(), 0x55FF55);
                 }
                 updateButtonStates();
             });
@@ -337,15 +341,14 @@ public class EasyTierAutoStartScreen extends Screen {
     }
 
     private boolean sessionMessageStale() {
-        return message.isEmpty() || "设置已保存".equals(message)
-                || "已停止".equals(message) || message.startsWith("已启动");
+        return message == null || message.getString().isEmpty();
     }
 
-    private void setMessage(String text, int color) {
-        this.message = text == null ? "" : text;
+    private void setMessage(Text text, int color) {
+        this.message = text == null ? Text.empty() : text;
         this.messageColor = color;
         if (errorText != null) {
-            errorText.setMessage(Text.literal(this.message));
+            errorText.setMessage(this.message);
             errorText.setTextColor(color);
         }
     }
@@ -357,34 +360,37 @@ public class EasyTierAutoStartScreen extends Screen {
 
         // 左栏列表标题
         context.drawTextWithShadow(this.textRenderer,
-                Text.literal("自动启动配置列表（默认第一份）"),
+                EasyTierLang.labelAutoStartList(),
                 listX, listY - 11, 0xC0C0C0);
 
         // 状态行
         if (statusText != null) {
             String ip = service.getVirtualIp();
-            String status;
+            Text status;
             int color;
             if (service.isRunning()) {
                 String file = service.getCurrentConfigFile();
-                String v = ip == null || ip.isEmpty() ? "获取中..." : ip;
-                status = "运行中 · " + (file == null || file.isEmpty() ? "未知配置" : file) + " · 虚拟IP: " + v;
+                String fileName = file == null || file.isEmpty()
+                        ? EasyTierLang.trs("easytier.status.unknown_config") : file;
+                String ipText = ip == null || ip.isEmpty()
+                        ? EasyTierLang.trs("easytier.status.ip_pending") : ip;
+                status = EasyTierLang.statusRunningDetail(fileName, ipText);
                 color = 0x55FF55;
             } else if (service.isStartPending()) {
-                status = "启动中...";
+                status = EasyTierLang.statusStarting();
                 color = 0xFFFF55;
             } else if (!service.getProcessManager().isBinaryReady()) {
-                status = "未运行 · EasyTier 核心未下载，请先在“完整配置”界面手动启动一次";
+                status = EasyTierLang.statusCoreMissing();
                 color = 0xFF7777;
             } else {
-                status = "未运行（进入多人联机页将自动启动选定配置）";
+                status = EasyTierLang.statusNotRunningAutoStart();
                 color = 0xFF7777;
             }
-            statusText.setMessage(Text.literal("状态: " + status));
+            statusText.setMessage(EasyTierLang.labelStatusValue(status));
             statusText.setTextColor(color);
         }
-        if (errorText != null && !message.isEmpty()) {
-            errorText.setMessage(Text.literal(message));
+        if (errorText != null && !message.getString().isEmpty()) {
+            errorText.setMessage(message);
             errorText.setTextColor(messageColor);
         }
 

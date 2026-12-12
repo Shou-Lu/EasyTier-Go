@@ -7,8 +7,6 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.components.events.ContainerEventHandler;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ShareToLanScreen;
@@ -22,7 +20,6 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,6 +32,11 @@ public class ClientScreenEventHandler {
 
     private int peerRefreshCounter = 0;
     private int autoPortForwardCounter = 0;
+    private static final int MAX_BUTTON_W = 204;
+    private static final int ROW_H = 20;
+    private static final int HALF_GAP = 5;
+    private static final int TOTAL_W = 200;
+
     private Screen pauseScreen;
     private Button pauseEasyTierButton;
     private AbstractWidget pauseQuitButton;
@@ -112,69 +114,65 @@ public class ClientScreenEventHandler {
     }
 
     private void injectPauseScreen(Screen screen, ScreenEvent.Init.Post event) {
-        int centerX = screen.width / 2;
+        // 软绑定：按翻译键找底部原生按钮（语言无关），再挑一个空行
+        List<AbstractWidget> widgets = EasyTierGuiLayout.collectWidgets(screen);
 
-        // 递归收集按钮：部分整合包 UI 模组会把按钮放进容器，只遍历 screen.children() 会漏掉
-        List<AbstractWidget> widgets = new ArrayList<>();
-        collectWidgets(screen, widgets);
-
-        // 找到"保存并退出"按钮，将 EasyTier 按钮作为其附属入口放在正下方
-        AbstractWidget quitButton = null;
-        for (AbstractWidget widget : widgets) {
-            String msg = widget.getMessage().getString();
-            if (msg.contains("保存并退回") || msg.contains("退回到标题")
-                    || msg.contains("Save and Quit")) {
-                quitButton = widget;
-            }
+        AbstractWidget anchor = EasyTierGuiLayout.findByKeys(widgets,
+                "menu.disconnect", "menu.returnToMenu", "menu.returnToGame");
+        if (anchor == null) {
+            int minWidth = Math.min(MAX_BUTTON_W, screen.width - 40) / 2;
+            anchor = EasyTierGuiLayout.bottomMost(widgets,
+                    w -> w.getWidth() >= minWidth && w.getHeight() <= 30);
         }
 
-        int buttonY;
-        if (quitButton != null) {
-            int quitBottom = quitButton.getY() + quitButton.getHeight();
-            buttonY = quitBottom + 4;
-            if (buttonY + 20 > screen.height - 4) {
-                buttonY = Math.max(4, screen.height - 24);
+        int buttonW = Math.min(MAX_BUTTON_W, Math.max(120, screen.width - 40));
+        int x = (screen.width - buttonW) / 2;
+        // 优先放在锚点（断开连接/保存并退出）正下方，这也是本模组一直想表达的位置
+        int preferred = anchor != null
+                ? EasyTierGuiLayout.below(anchor)
+                : screen.height / 4 + 104;
+        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW,
+                screen.height, widgets);
+        boolean compact = false;
+        if (y == EasyTierGuiLayout.NO_ROW) {
+            // 整屏被原版/整合包按钮占满，退到角落按钮
+            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
+            if (spot == null) {
+                return;
             }
-            // 若退出按钮正下方已有其它模组的按钮，将其整体下移，避免与 EasyTier 按钮重叠
-            for (AbstractWidget widget : widgets) {
-                if (widget == quitButton || widget.getHeight() > 30) {
-                    continue;
-                }
-                int top = widget.getY();
-                int bottom = top + widget.getHeight();
-                if (bottom > buttonY && top < buttonY + 20) {
-                    widget.setY(widget.getY() + 24);
-                }
-            }
-        } else {
-            buttonY = Math.min(screen.height / 4 + 128, screen.height - 24);
+            x = spot[0];
+            y = spot[1];
+            buttonW = EasyTierGuiLayout.COMPACT;
+            compact = true;
         }
+
+        // 最后一道保险：绝不覆盖锚点按钮本身
+        if (anchor != null && y != EasyTierGuiLayout.NO_ROW && !compact
+                && EasyTierGuiLayout.overlapsAny(List.of(anchor), x, y, buttonW,
+                EasyTierGuiLayout.BUTTON_H)) {
+            y = EasyTierGuiLayout.clampTop(
+                    anchor.getY() + anchor.getHeight() + EasyTierGuiLayout.ROW_GAP, screen.height);
+        }
+
 
         Button easyTierButton = Button.builder(
-                        Component.literal("EasyTier 联机配置"),
+                        compact ? Component.literal("ET") : EasyTierLang.buttonOpenConfig(),
                         btn -> {
                             if (screen.getMinecraft() != null) {
                                 screen.getMinecraft().setScreen(new EasyTierConfigScreen(screen));
                             }
                         })
-                .bounds(centerX - 102, buttonY, 204, 20)
+                .bounds(x, y, buttonW, EasyTierGuiLayout.BUTTON_H)
                 .build();
+        if (compact) {
+            easyTierButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    EasyTierLang.buttonOpenConfig()));
+        }
 
         event.addListener(easyTierButton);
         this.pauseScreen = screen;
         this.pauseEasyTierButton = easyTierButton;
-        this.pauseQuitButton = quitButton;
-    }
-
-    private static void collectWidgets(GuiEventListener element, List<AbstractWidget> out) {
-        if (element instanceof AbstractWidget widget) {
-            out.add(widget);
-        }
-        if (element instanceof ContainerEventHandler container) {
-            for (GuiEventListener child : container.children()) {
-                collectWidgets(child, out);
-            }
-        }
+        this.pauseQuitButton = anchor;
     }
 
     private void injectEditServerScreen(Screen screen, ScreenEvent.Init.Post event) {
@@ -186,114 +184,119 @@ public class ClientScreenEventHandler {
     }
 
     private void injectServerEditScreenCommon(Screen screen, ScreenEvent.Init.Post event) {
+        // 软绑定：原生控件按翻译键定位，输入框按几何结构取最靠下的那个
+        List<AbstractWidget> widgets = EasyTierGuiLayout.collectWidgets(screen);
         int cx = screen.width / 2;
 
-        // 找到地址输入框：优先选择内容像地址的输入框，否则取最下面的输入框
-        EditBox addressLikeField = null;
-        EditBox lowestField = null;
-        for (var child : screen.children()) {
-            if (child instanceof EditBox field) {
-                if (lowestField == null || field.getY() > lowestField.getY()) {
-                    lowestField = field;
-                }
-                String text = field.getValue().trim();
-                if (addressLikeField == null && (text.contains(":") || text.contains("."))) {
-                    addressLikeField = field;
-                }
-            }
-        }
-        EditBox addressField = addressLikeField != null ? addressLikeField : lowestField;
+        AbstractWidget doneButton = EasyTierGuiLayout.findByKeys(widgets,
+                "addServer.add", "selectServer.select", "gui.done");
+        AbstractWidget resourcePack = EasyTierGuiLayout.findByKeys(widgets, "addServer.resourcePack");
+        AbstractWidget lowestField = EasyTierGuiLayout.bottomMost(widgets, w -> w instanceof EditBox);
 
-        // 用排除法找到资源包按钮：不是完成、不是取消的全宽按钮
-        AbstractWidget resourcePackButton = null;
-        AbstractWidget doneButton = null;
-        AbstractWidget cancelButton = null;
-        for (var child : screen.children()) {
-            if (child instanceof EditBox) {
-                continue;
-            }
-            if (child instanceof AbstractWidget widget) {
-                String msg = widget.getMessage().getString();
-                if (msg.equals("完成") || msg.equals("Done")
-                        || msg.equals("连接") || msg.equals("Connect")
-                        || msg.equals("加入服务器") || msg.equals("Join Server")) {
-                    doneButton = widget;
-                } else if (msg.equals("取消") || msg.equals("Cancel")) {
-                    cancelButton = widget;
-                } else if (msg.contains("资源包") || msg.contains("Resource Pack")) {
-                    if (resourcePackButton == null || widget.getY() > resourcePackButton.getY()) {
-                        resourcePackButton = widget;
-                    }
-                }
-            }
+        if (doneButton == null) {
+            doneButton = EasyTierGuiLayout.bottomMost(widgets,
+                    w -> w.getWidth() >= 100 && w.getHeight() <= 30);
         }
 
-        // 找到底部"完成/连接"按钮，EasyTier 行必须放在它上方，避免把按钮挤出屏幕
-        int bottomButtonY = doneButton != null ? doneButton.getY() : -1;
-        int anchorBottom = resourcePackButton != null
-                ? resourcePackButton.getY() + resourcePackButton.getHeight()
-                : (addressField != null ? addressField.getY() + addressField.getHeight()
-                : screen.height / 4 + 104);
-        int buttonY = anchorBottom + 4;
-        if (bottomButtonY > 0) {
-            int maxRowY = bottomButtonY - 24;
-            if (buttonY > maxRowY) {
-                buttonY = Math.max(anchorBottom, maxRowY);
+        int buttonW = Math.min(TOTAL_W, Math.max(120, screen.width - 40));
+        int halfW = (buttonW - HALF_GAP) / 2;
+        int x = cx - buttonW / 2;
+
+        int preferred;
+        if (resourcePack != null) {
+            preferred = EasyTierGuiLayout.below(resourcePack);
+        } else if (lowestField != null) {
+            preferred = lowestField.getY() + lowestField.getHeight() + EasyTierGuiLayout.ROW_GAP;
+        } else {
+            preferred = screen.height / 2;
+        }
+        if (doneButton != null) {
+            preferred = Math.min(preferred, EasyTierGuiLayout.above(doneButton));
+        }
+        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, screen.height, widgets);
+        boolean compact = false;
+        if (y == EasyTierGuiLayout.NO_ROW) {
+            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
+            if (spot == null) {
+                return;
             }
+            x = spot[0];
+            y = spot[1];
+            buttonW = EasyTierGuiLayout.COMPACT;
+            halfW = buttonW;
+            compact = true;
         }
 
         Button easyTierButton = Button.builder(
-                        Component.literal("EasyTier 联机配置"),
+                        compact ? Component.literal("ET") : EasyTierLang.buttonOpenConfig(),
                         btn -> {
                             if (screen.getMinecraft() != null) {
                                 screen.getMinecraft().setScreen(new EasyTierConfigScreen(screen));
                             }
                         })
-                .bounds(cx - 100, buttonY, 95, 20)
+                .bounds(x, y, halfW, ROW_H)
                 .build();
         event.addListener(easyTierButton);
 
-        // 自动连接配置入口（右半）：打开独立的自动启动单一配置页
-        Button autoConnectButton = Button.builder(
-                        Component.literal("自动连接设置"),
-                        btn -> {
-                            if (screen.getMinecraft() != null) {
-                                screen.getMinecraft().setScreen(new EasyTierAutoStartScreen(screen));
-                            }
-                        })
-                .bounds(cx + 5, buttonY, 95, 20)
-                .build();
-        event.addListener(autoConnectButton);
+        if (!compact) {
+            Button autoConnectButton = Button.builder(
+                            EasyTierLang.buttonAutoStart(),
+                            btn -> {
+                                if (screen.getMinecraft() != null) {
+                                    screen.getMinecraft().setScreen(new EasyTierAutoStartScreen(screen));
+                                }
+                            })
+                    .bounds(x + halfW + HALF_GAP, y, halfW, ROW_H)
+                    .build();
+            event.addListener(autoConnectButton);
+        } else {
+            easyTierButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    EasyTierLang.msgAutoStartHint()));
+        }
 
-        // 只有在不挤占底部按钮时才显示提示文字
-        if (bottomButtonY < 0 || buttonY + 34 <= bottomButtonY - 2) {
-            int hintY = buttonY + 24;
+        if (!compact && (doneButton == null || y + ROW_H + 12 <= doneButton.getY() - 2)) {
             StringWidget hint = new StringWidget(
-                    cx - 100, hintY, 200, 10,
-                    Component.literal("自动连接设置：进入多人联机页时自动启动一份 TOML 配置"),
+                    x, y + ROW_H + 2, buttonW, 10,
+                    EasyTierLang.msgAutoStartHint(),
                     screen.getMinecraft().font);
             event.addListener(hint);
         }
     }
 
     private void injectOpenToLanScreen(Screen screen, ScreenEvent.Init.Post event) {
-        int centerX = screen.width / 2;
+        // 软绑定：底部"创建局域网世界/取消"按翻译键定位，放在其上方空行
+        List<AbstractWidget> widgets = EasyTierGuiLayout.collectWidgets(screen);
 
-        // 原生"创建局域网世界/取消"按钮位于 height-28，保持不动。
-        // EasyTier 单独占一行放在它们上方，窄屏也不会互相覆盖。
-        int btnW = Math.min(200, Math.max(120, screen.width - 40));
-        int buttonY = Math.max(4, screen.height - 52);
+        AbstractWidget anchor = EasyTierGuiLayout.findByKeys(widgets, "lanServer.start", "gui.cancel");
+        if (anchor == null) {
+            anchor = EasyTierGuiLayout.bottomMost(widgets, w -> w.getWidth() >= 100 && w.getHeight() <= 30);
+        }
+
+        int buttonW = Math.min(200, Math.max(120, screen.width - 40));
+        int x = (screen.width - buttonW) / 2;
+        int preferred = anchor != null ? EasyTierGuiLayout.above(anchor) : screen.height - 52;
+        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, screen.height, widgets);
+        boolean compact = false;
+        if (y == EasyTierGuiLayout.NO_ROW) {
+            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
+            if (spot == null) {
+                return;
+            }
+            x = spot[0];
+            y = spot[1];
+            buttonW = EasyTierGuiLayout.COMPACT;
+            compact = true;
+        }
 
         Button easyTierButton = Button.builder(
-                        Component.literal("EasyTier 联机配置"),
+                        compact ? Component.literal("ET") : EasyTierLang.buttonOpenConfig(),
                         btn -> {
                             if (screen.getMinecraft() != null) {
                                 screen.getMinecraft().setScreen(new EasyTierConfigScreen(screen));
                             }
                         })
-                .bounds(centerX - btnW / 2, buttonY, btnW, 20)
+                .bounds(x, y, buttonW, EasyTierGuiLayout.BUTTON_H)
                 .build();
-
         event.addListener(easyTierButton);
     }
 }

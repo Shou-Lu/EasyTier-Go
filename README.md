@@ -7,9 +7,9 @@
 - 下载与发布：<https://github.com/Shou-Lu/EasyTier-Go/releases>
 - 仓库地址：<https://github.com/Shou-Lu/EasyTier-Go>
 
-## 当前版本：V2.0.1
+## 当前版本：V2.0.2
 
-> **V2.0.1 重点修复**：修复连接虚拟 IP 时“刚连上就断开 / 连接错误”的根因——端口转发在 EasyTier 刚启动、目标节点路由尚未建立时就被创建，目标不可达时 EasyTier 会静默回退为直连宿主网络并失败。现在连接前会依次等待 EasyTier 启动、本机虚拟 IP 分配、目标节点出现在 `easytier-cli peer` / `route` 中，再建立本地转发并做真实端到端探活（失败自动清理并重试最多 3 次），验证通过后才改写 Minecraft 连接地址。同时“自动连接”改为独立配置页，并在进入多人联机页时自动启动所选 TOML 配置。
+> **V2.0.2 重点修复**：新增完整语言包（`zh_cn.json` / `en_us.json`，170 个翻译键），界面与 `/easytier` 命令反馈全部走翻译键、跟随游戏语言；修复暂停菜单等界面按钮错位——旧实现靠比较按钮文本定位，多人游戏里“保存并退出”变成“断开连接”后匹配失败导致重叠，现改为按**原版翻译键 + 几何结构**两级软绑定并做重叠检测，整屏占满时退化为角落按钮，永不覆盖原版按钮。同时保留 V2.0.1 的连接修复：连接前等待 EasyTier 启动、本机虚拟 IP、目标节点出现在 `peer`/`route`，再建立本地转发并做端到端探活（失败重试 3 次），验证通过后才改写连接地址。
 
 ### 连接虚拟 IP 失败的根因修复（严重）
 
@@ -23,6 +23,15 @@
   5. 只有验证通过，才把 Minecraft 实际连接地址改写为 `127.0.0.1:<本地端口>`。
 - 失败时等待界面会显示明确原因（如“目标不在当前 EasyTier 网络中或尚未上线，请确认好友已启动 EasyTier 且网络名称/密码一致”），不再直接失败。
 - 服务器列表 ping 也在 EasyTier 已运行时建立并探活本地转发，`10.x` 虚拟 IP 无需等待 peer 缓存。
+
+### 新增完整语言包
+
+- 新增 `zh_cn.json` / `en_us.json` 语言文件（共 170 个键），界面文本与 `/easytier` 命令反馈全部走翻译键，跟随游戏语言切换，不再硬编码中英混杂。
+
+### 修复界面按钮错位（软绑定）
+
+- 旧实现靠比较按钮显示文本定位锚点，多人游戏里“保存并退出”变成“断开连接”后匹配失败，按钮压在“断开连接”上。
+- 现在优先按**原版翻译键**定位，再按几何结构兜底，并通过重叠检测逐行扫描空位；整屏被占满时退化为角落紧凑按钮，保证永不重叠、始终在屏幕内。
 
 ### 自动连接改为独立配置页
 
@@ -65,7 +74,7 @@
 ### 仓库与元数据
 
 - 模组内源码、GitHub、问题追踪链接统一为 <https://github.com/Shou-Lu/EasyTier-Go>。
-- 版本号统一升级为 `2.0.1`。
+- 版本号统一升级为 `2.0.2`。
 
 ## 功能特性
 
@@ -86,12 +95,12 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `easytier_go-forge-2.0.1.jar` | Forge 1.20.1 模组 |
-| `easytier_go-forge-2.0.1-sources.jar` | Forge 源码 jar |
-| `easytier_go-forge-2.0.1-source.zip` | Forge 完整源码包 |
-| `easytier-go-fabric-2.0.1.jar` | Fabric 1.20.1 模组 |
-| `easytier-go-fabric-2.0.1-sources.jar` | Fabric 源码 jar |
-| `easytier-go-fabric-2.0.1-source.zip` | Fabric 完整源码包 |
+| `easytier_go-forge-2.0.2.jar` | Forge 1.20.1 模组 |
+| `easytier_go-forge-2.0.2-sources.jar` | Forge 源码 jar |
+| `easytier_go-forge-2.0.2-source.zip` | Forge 完整源码包 |
+| `easytier-go-fabric-2.0.2.jar` | Fabric 1.20.1 模组 |
+| `easytier-go-fabric-2.0.2-sources.jar` | Fabric 源码 jar |
+| `easytier-go-fabric-2.0.2-source.zip` | Fabric 完整源码包 |
 | `SHA256SUMS.txt` | 上述文件的 SHA-256 校验和 |
 
 安装：将对应 jar 放入 Minecraft `mods` 文件夹（Fabric 端还需安装 Fabric API），启动游戏即可。
@@ -119,8 +128,8 @@ gradlew.bat build
 
 Linux / macOS 请把 `gradlew.bat` 换成 `./gradlew`。构建需要 Java 17（或由 Gradle toolchain 自动选择），产物位于各模组 `build/libs/`：
 
-- Fabric：`build/libs/easytier-go-2.0.1.jar`、`build/libs/easytier-go-2.0.1-sources.jar`
-- Forge：`build/libs/easytier_go-2.0.1.jar`、`build/libs/easytier_go-2.0.1-sources.jar`
+- Fabric：`build/libs/easytier-go-2.0.2.jar`、`build/libs/easytier-go-2.0.2-sources.jar`
+- Forge：`build/libs/easytier_go-2.0.2.jar`、`build/libs/easytier_go-2.0.2-sources.jar`
 
 ## 使用方法
 
@@ -131,7 +140,7 @@ Linux / macOS 请把 `gradlew.bat` 换成 `./gradlew`。构建需要 Java 17（�
 5. 好友在“直接连接”中输入界面显示的连接地址即可加入。
 6. 好友进入多人联机页时，若 EasyTier 未运行会自动启动所选配置；也可点击“EasyTier 自动连接”打开独立配置页，选择 TOML 配置、开关自动启动/自动转发，或点击“立即启动”。
 
-> V2.0.1 起，“自动连接”不再是按服务器保存的开关：进入多人游戏界面时模组会自动启动“EasyTier 自动连接”配置页中选定的 TOML 配置（未选择时使用配置列表第一份），连接虚拟 IP 时自动建立本地转发。首次使用仍需在配置界面手动启动一次并确认下载 EasyTier 核心程序，避免静默下载。
+> V2.0.2 起，“自动连接”不再是按服务器保存的开关：进入多人游戏界面时模组会自动启动“EasyTier 自动连接”配置页中选定的 TOML 配置（未选择时使用配置列表第一份），连接虚拟 IP 时自动建立本地转发。首次使用仍需在配置界面手动启动一次并确认下载 EasyTier 核心程序，避免静默下载。
 
 所有联机玩家必须使用相同的网络名称和密码。各端详细用法、配置目录与 `/easytier` 命令见模组 README：
 
@@ -141,7 +150,7 @@ Linux / macOS 请把 `gradlew.bat` 换成 `./gradlew`。构建需要 Java 17（�
 ## 注意事项
 
 1. 模组默认使用 `--no-tun` + smoltcp 用户态协议栈，通常不需要管理员/root 权限。
-2. 无 TUN 模式下，本机主动访问虚拟 IP 依赖端口转发；V1.0.5 起客户端连接已自动建立转发，V2.0.1 起连接前还会等待目标上线并验证转发可用。
+2. 无 TUN 模式下，本机主动访问虚拟 IP 依赖端口转发；V1.0.5 起客户端连接已自动建立转发，V2.0.2 起连接前还会等待目标上线并验证转发可用。
 3. 自行改用 TUN 模式时，Linux 需确保 `/dev/net/tun` 可用，必要时执行 `sudo setcap cap_net_admin+ep easytier-core`。
 4. macOS 首次运行可能被 Gatekeeper 拦截，执行 `xattr -d com.apple.quarantine easytier-core` 或在系统设置中放行。
 5. 中继服务器仅用于节点发现和中继，数据传输优先 P2P 直连。

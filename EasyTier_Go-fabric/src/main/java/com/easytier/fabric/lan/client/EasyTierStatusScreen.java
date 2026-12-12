@@ -20,6 +20,10 @@ import java.util.concurrent.CompletableFuture;
  */
 public class EasyTierStatusScreen extends Screen {
 
+    private static String trs(String key, Object... args) {
+        return EasyTierLang.trs(key, args);
+    }
+
     private final Screen parent;
     private final EasyTierService service;
     private int tickCounter = 0;
@@ -46,7 +50,7 @@ public class EasyTierStatusScreen extends Screen {
     private static final int TITLE_AREA_H = 14;
 
     public EasyTierStatusScreen(Screen parent, Path configDir) {
-        super(Text.literal("EasyTier 连接状态"));
+        super(EasyTierLang.titleStatus());
         this.parent = parent;
         this.service = EasyTierService.getInstance(configDir);
     }
@@ -62,29 +66,29 @@ public class EasyTierStatusScreen extends Screen {
 
         // 标题
         this.addDrawableChild(new TextWidget(this.width / 2 - 100, 8, 200, 16,
-                Text.literal("EasyTier 连接状态"), this.textRenderer));
+                EasyTierLang.titleStatus(), this.textRenderer));
 
         // 基本状态（两列布局）
         int topY = 28;
         int y = topY;
 
         // 第一行：运行状态 | 网络名称
-        addBasicRow("运行状态:", MARGIN, y, MARGIN + labelW, valueW, w -> statusWidget = w);
-        addBasicRow("网络名称:", MARGIN + colW, y, MARGIN + colW + labelW, valueW, w -> networkWidget = w);
+        addBasicRow(trs("easytier.status.label.state"), MARGIN, y, MARGIN + labelW, valueW, w -> statusWidget = w);
+        addBasicRow(trs("easytier.status.label.network"), MARGIN + colW, y, MARGIN + colW + labelW, valueW, w -> networkWidget = w);
         y += ROW_H;
 
         // 第二行：虚拟IP | 配置文件
-        addBasicRow("虚拟 IP:", MARGIN, y, MARGIN + labelW, valueW, w -> ipWidget = w);
-        addBasicRow("配置文件:", MARGIN + colW, y, MARGIN + colW + labelW, valueW, w -> configFileWidget = w);
+        addBasicRow(trs("easytier.status.label.ip"), MARGIN, y, MARGIN + labelW, valueW, w -> ipWidget = w);
+        addBasicRow(trs("easytier.status.label.config"), MARGIN + colW, y, MARGIN + colW + labelW, valueW, w -> configFileWidget = w);
         y += ROW_H;
 
         // 第三行：中继服务器 | 进程PID
-        addBasicRow("中继服务器:", MARGIN, y, MARGIN + labelW, valueW, w -> relayWidget = w);
-        addBasicRow("进程 PID:", MARGIN + colW, y, MARGIN + colW + labelW, valueW, w -> pidWidget = w);
+        addBasicRow(trs("easytier.status.label.relay"), MARGIN, y, MARGIN + labelW, valueW, w -> relayWidget = w);
+        addBasicRow(trs("easytier.status.label.pid"), MARGIN + colW, y, MARGIN + colW + labelW, valueW, w -> pidWidget = w);
         y += ROW_H;
 
         // 第四行：节点数量
-        addBasicRow("节点数量:", MARGIN, y, MARGIN + labelW, valueW, w -> peerCountWidget = w);
+        addBasicRow(trs("easytier.status.label.peers"), MARGIN, y, MARGIN + labelW, valueW, w -> peerCountWidget = w);
         y += ROW_H + 6;
 
         tableStartY = y;
@@ -94,13 +98,13 @@ public class EasyTierStatusScreen extends Screen {
         int btnW = Math.min(120, (contentW - 8) / 2);
 
         this.addDrawableChild(ButtonWidget.builder(
-                        Text.literal("立即刷新"),
+                        EasyTierLang.msgRefresh(),
                         btn -> refreshStatus())
                 .dimensions(this.width / 2 - btnW - 4, btnY, btnW, 20)
                 .build());
 
         this.addDrawableChild(ButtonWidget.builder(
-                        Text.literal("返回配置"),
+                        EasyTierLang.msgBackToConfig(),
                         btn -> {
                             if (this.client != null && parent != null) {
                                 this.client.setScreen(parent);
@@ -128,11 +132,11 @@ public class EasyTierStatusScreen extends Screen {
 
         String statusText;
         if (pending) {
-            statusText = "启动中...";
+            statusText = trs("easytier.status.starting");
         } else if (running) {
-            statusText = "运行中";
+            statusText = trs("easytier.status.running");
         } else {
-            statusText = "已停止";
+            statusText = trs("easytier.status.stopped");
         }
         setText(statusWidget, statusText);
         setText(networkWidget, safeStr(service.getCurrentNetworkName()));
@@ -159,13 +163,13 @@ public class EasyTierStatusScreen extends Screen {
         if (!service.isRunning()) {
             peerLoading = false;
             peerLines.clear();
-            peerLines.add("EasyTier 未运行，无节点数据");
+            peerLines.add(trs("easytier.status.not_running_no_peers"));
             return;
         }
 
         peerLoading = true;
         if (peerLines.isEmpty()) {
-            peerLines.add("正在获取节点列表...");
+            peerLines.add(trs("easytier.status.connecting_peers"));
         }
         CompletableFuture.supplyAsync(() -> service.getCliRunner().peer())
                 .thenAccept(output -> {
@@ -184,7 +188,7 @@ public class EasyTierStatusScreen extends Screen {
                 .exceptionally(ex -> {
                     runOnClientThread(() -> {
                         peerLines.clear();
-                        peerLines.add("获取节点列表失败: " + ex.getMessage());
+                        peerLines.add(trs("easytier.status.peers_failed", String.valueOf(ex.getMessage())));
                         peerLoading = false;
                     });
                     return null;
@@ -205,11 +209,11 @@ public class EasyTierStatusScreen extends Screen {
     private List<String> parsePeerOutput(String output) {
         List<String> result = new ArrayList<>();
         if (output == null || output.isEmpty()) {
-            result.add("无法获取节点列表");
+            result.add(trs("easytier.status.peers_unavailable"));
             return result;
         }
         if (output.startsWith("错误") || output.startsWith("Error")) {
-            result.add("获取节点列表失败: " + output);
+            result.add(trs("easytier.status.peers_failed", output));
             return result;
         }
 
@@ -239,7 +243,7 @@ public class EasyTierStatusScreen extends Screen {
         }
 
         if (rows.isEmpty()) {
-            result.add("暂无连接节点");
+            result.add(trs("easytier.status.no_peers"));
             return result;
         }
 
@@ -354,7 +358,7 @@ public class EasyTierStatusScreen extends Screen {
         viewHeight = viewBottom - viewTop;
 
         // 标题
-        context.drawTextWithShadow(this.textRenderer, "连接节点列表:", MARGIN, tableStartY, 0x55FFFF);
+        context.drawTextWithShadow(this.textRenderer, trs("easytier.status.label.peer_table"), MARGIN, tableStartY, 0x55FFFF);
 
         // 计算内容总高度
         int totalH = 0;

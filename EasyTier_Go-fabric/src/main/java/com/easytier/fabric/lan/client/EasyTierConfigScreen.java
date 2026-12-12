@@ -23,6 +23,10 @@ import java.util.List;
  */
 public class EasyTierConfigScreen extends Screen {
 
+    private static String trs(String key, Object... args) {
+        return EasyTierLang.trs(key, args);
+    }
+
     private final Screen parent;
     private final EasyTierService service;
 
@@ -96,7 +100,7 @@ public class EasyTierConfigScreen extends Screen {
     private long errorMessageTime = 0;
 
     public EasyTierConfigScreen(Screen parent) {
-        super(Text.literal("EasyTier 联机配置"));
+        super(EasyTierLang.titleConfig());
         this.parent = parent;
         this.service = EasyTierService.getInstance();
     }
@@ -167,14 +171,14 @@ public class EasyTierConfigScreen extends Screen {
 
         int addrY = addrAreaY + 2;
         forwardAddressText = new TextWidget(addrAreaX + 3, addrY, addrAreaW - 6, fLabelH,
-                Text.literal("转发地址: 未获取虚拟IP"), this.textRenderer);
+                EasyTierLang.labelForwardAddress(EasyTierLang.statusForwardNotReady()), this.textRenderer);
         forwardAddressText.alignLeft();
         this.addDrawableChild(forwardAddressText);
         addrY += fLabelH + 2;
 
         int copyBtnW = (addrAreaW - fGap - 6) / 2;
-        addButtonDyn(addrAreaX + 3, addrY, copyBtnW, fFieldH, "复制IP", btn -> copyVirtualIp());
-        addButtonDyn(addrAreaX + 3 + copyBtnW + fGap, addrY, copyBtnW, fFieldH, "复制地址", btn -> copyConnectionAddress());
+        addButtonDyn(addrAreaX + 3, addrY, copyBtnW, fFieldH, trs("easytier.button.copy_ip"), btn -> copyVirtualIp());
+        addButtonDyn(addrAreaX + 3 + copyBtnW + fGap, addrY, copyBtnW, fFieldH, trs("easytier.button.copy_address"), btn -> copyConnectionAddress());
 
         // ===== 右栏：编辑区 =====
         int rx = rightPanelX;
@@ -184,7 +188,7 @@ public class EasyTierConfigScreen extends Screen {
 
         // 状态 + 文件名（同行）
         statusText = new TextWidget(rx, ry, halfW, fLabelH,
-                Text.literal("状态: 检测中..."), this.textRenderer);
+                EasyTierLang.labelStatusValue(EasyTierLang.statusDetecting()), this.textRenderer);
         statusText.alignLeft();
         this.addDrawableChild(statusText);
         fileNameText = new TextWidget(rx + halfW + fGap, ry, halfW, fLabelH,
@@ -194,28 +198,28 @@ public class EasyTierConfigScreen extends Screen {
         ry += fLabelH + fGap * 2;
 
         // 网络名称
-        ry = addLabelDyn(rx, ry, "网络名称", fieldW, fLabelH);
+        ry = addLabelDyn(rx, ry, trs("easytier.label.network_name"), fieldW, fLabelH);
         networkNameField = addTextFieldDyn(rx, ry, fieldW, fFieldH, "my-mc-network");
         networkNameField.setMaxLength(32);
         ry += fFieldH + fGap;
 
         // 中继服务器
-        ry = addLabelDyn(rx, ry, "中继服务器 (host:port)", fieldW, fLabelH);
+        ry = addLabelDyn(rx, ry, trs("easytier.label.relay_server"), fieldW, fLabelH);
         relayServerField = addTextFieldDyn(rx, ry, fieldW, fFieldH, "public.easytier.cn:11010");
         relayServerField.setMaxLength(128);
         ry += fFieldH + fGap;
 
         // 网络密码
-        ry = addLabelDyn(rx, ry, "网络密码 (留空表示无密码)", fieldW, fLabelH);
+        ry = addLabelDyn(rx, ry, trs("easytier.label.network_secret"), fieldW, fLabelH);
         networkSecretField = addTextFieldDyn(rx, ry, fieldW, fFieldH, "");
         networkSecretField.setMaxLength(128);
         ry += fFieldH + fGap;
 
         // 网卡名 + 虚拟端口（同行）
-        ry = addLabelDyn(rx, ry, "网卡名", halfW, fLabelH);
+        ry = addLabelDyn(rx, ry, trs("easytier.label.dev_name"), halfW, fLabelH);
         devNameField = addTextFieldDyn(rx, ry, halfW, fFieldH, "et_fabric");
         devNameField.setMaxLength(32);
-        addLabelDyn(rx + halfW + fGap, ry - fLabelH - 1, "虚拟端口", halfW, fLabelH);
+        addLabelDyn(rx + halfW + fGap, ry - fLabelH - 1, trs("easytier.label.virtual_port"), halfW, fLabelH);
         virtualPortField = addTextFieldDyn(rx + halfW + fGap, ry, halfW, fFieldH, "25565");
         virtualPortField.setMaxLength(5);
         virtualPortField.setNumericOnly(true);
@@ -225,11 +229,11 @@ public class EasyTierConfigScreen extends Screen {
         // 开关行：端口转发 + 自动刷新
         int toggleW = (fieldW - fGap) / 2;
         portForwardToggle = addCyclingDyn(rx, ry, toggleW, fFieldH,
-                List.of(true, false), true, "端口转发",
+                List.of(true, false), true, trs("easytier.label.port_forward"),
                 (btn, val) -> onPortForwardToggle(val));
         portForwardEnabled = true;
         autoRefreshToggle = addCyclingDyn(rx + toggleW + fGap, ry, toggleW, fFieldH,
-                List.of(false, true), false, "自动刷新",
+                List.of(false, true), false, trs("easytier.label.auto_refresh"),
                 (btn, val) -> {});
 
         // 实例 ID 内部生成
@@ -248,26 +252,26 @@ public class EasyTierConfigScreen extends Screen {
         int btnW4 = Math.max(20, (fullW - fGap * 3) / 4);
         int btnW5 = Math.max(16, (fullW - fGap * 4) / 5);
         int bx = MARGIN;
-        startButton = addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, "启动", btn -> onToggleStartStop());
+        startButton = addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, trs("easytier.button.start"), btn -> onToggleStartStop());
         bx += btnW4 + fGap;
-        addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, "状态面板", btn -> {
+        addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, trs("easytier.button.status_panel"), btn -> {
             if (this.client != null) {
                 this.client.setScreen(new EasyTierStatusScreen(this, service.getBaseDir()));
             }
         });
         bx += btnW4 + fGap;
-        refreshButton = addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, "刷新", btn -> onRefresh());
+        refreshButton = addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, trs("easytier.button.refresh"), btn -> onRefresh());
         bx += btnW4 + fGap;
-        addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, "中继服务器列表", btn -> onOpenRelayList());
+        addButtonDyn(bx, btnY1, btnW4, BTN_ROW_H, trs("easytier.button.relay_list"), btn -> onOpenRelayList());
 
-        applyPortForwardBtn = addButtonDyn(MARGIN, btnY2, btnW5, BTN_ROW_H, "端口转发", btn -> onApplyPortForward());
-        addButtonDyn(MARGIN + (btnW5 + fGap), btnY2, btnW5, BTN_ROW_H, "保存配置", btn -> onSaveConfig());
-        addButtonDyn(MARGIN + (btnW5 + fGap) * 2, btnY2, btnW5, BTN_ROW_H, "删除配置", btn -> onDeleteConfig());
-        addButtonDyn(MARGIN + (btnW5 + fGap) * 3, btnY2, btnW5, BTN_ROW_H, "清理进程", btn -> {
+        applyPortForwardBtn = addButtonDyn(MARGIN, btnY2, btnW5, BTN_ROW_H, trs("easytier.button.port_forward"), btn -> onApplyPortForward());
+        addButtonDyn(MARGIN + (btnW5 + fGap), btnY2, btnW5, BTN_ROW_H, trs("easytier.button.save"), btn -> onSaveConfig());
+        addButtonDyn(MARGIN + (btnW5 + fGap) * 2, btnY2, btnW5, BTN_ROW_H, trs("easytier.button.delete"), btn -> onDeleteConfig());
+        addButtonDyn(MARGIN + (btnW5 + fGap) * 3, btnY2, btnW5, BTN_ROW_H, trs("easytier.button.cleanup"), btn -> {
             service.cleanupAllProcesses();
             appendLog("[INFO] 已执行清理所有 EasyTier 进程");
         });
-        addButtonDyn(MARGIN + (btnW5 + fGap) * 4, btnY2, btnW5, BTN_ROW_H, "关闭", btn -> onClose());
+        addButtonDyn(MARGIN + (btnW5 + fGap) * 4, btnY2, btnW5, BTN_ROW_H, trs("easytier.button.close"), btn -> onClose());
 
         // 日志回调
         service.getLogManager().setUiCallback(line -> appendLog(line));
@@ -375,13 +379,10 @@ public class EasyTierConfigScreen extends Screen {
                         this.client.setScreen(this);
                     }
                 },
-                Text.literal("需要下载 EasyTier CLI"),
-                Text.literal("首次使用需要从 GitHub 下载 EasyTier 核心程序（约 10-20MB）。\n"
-                        + "下载源：GitHub Releases（通过 13 个镜像加速，最后回退原链接）。\n"
-                        + "下载后将计算 SHA256 并记录到日志。\n\n"
-                        + "是否继续？"),
-                Text.literal("确认下载"),
-                Text.literal("取消")
+                EasyTierLang.msgDownloadTitle(),
+                EasyTierLang.msgDownloadBody(),
+                EasyTierLang.buttonConfirmDownload(),
+                EasyTierLang.buttonCancel()
         );
         this.client.setScreen(confirm);
     }
@@ -398,7 +399,7 @@ public class EasyTierConfigScreen extends Screen {
 
         appendLog("[INFO] 正在启动 EasyTier（异步）...");
         startButton.active = false;
-        startButton.setMessage(Text.literal("启动中..."));
+        startButton.setMessage(EasyTierLang.buttonStarting());
 
         service.startAsync(name, relay, secret, devName, true)
                 .thenAccept(ok -> runOnClientThread(() -> {
@@ -759,23 +760,24 @@ public class EasyTierConfigScreen extends Screen {
         if (forwardAddressText == null) return;
         String ip = service.getVirtualIp();
         if (ip == null || ip.isEmpty()) {
-            forwardAddressText.setMessage(Text.literal("转发地址: 未获取虚拟IP"));
+            forwardAddressText.setMessage(EasyTierLang.labelForwardAddress(EasyTierLang.statusForwardNotReady()));
             return;
         }
         String vPort = virtualPortField != null ? virtualPortField.getText().trim() : "25565";
         int mcPort = getMinecraftPort();
-        String status;
+        Text status;
         String port;
         if (portForwardToggle == null || !portForwardToggle.getValue()) {
             // 直连模式：好友直接连接 虚拟IP:实际MC端口（no-tun 入站会转发到 127.0.0.1）
             port = String.valueOf(mcPort > 0 ? mcPort : 25565);
-            status = mcPort > 0 ? "（直连模式）" : "（等待对局域网开放）";
+            status = mcPort > 0 ? EasyTierLang.statusForwardDirect()
+                    : EasyTierLang.statusForwardWaitingLan();
         } else if (mcPort <= 0) {
             port = vPort;
-            status = "（等待对局域网开放）";
+            status = EasyTierLang.statusForwardWaitingLan();
         } else if (String.valueOf(mcPort).equals(vPort)) {
             port = String.valueOf(mcPort);
-            status = "（直连模式，同端口无需转发）";
+            status = EasyTierLang.statusForwardSamePort();
         } else {
             port = vPort;
             boolean active = false;
@@ -791,9 +793,12 @@ public class EasyTierConfigScreen extends Screen {
                 }
             } catch (NumberFormatException ignored) {
             }
-            status = active ? "（已生效）" : "（未生效，正在自动重试）";
+            status = active ? EasyTierLang.statusForwardActive()
+                    : EasyTierLang.statusForwardRetrying();
         }
-        forwardAddressText.setMessage(Text.literal("转发地址: " + ip + ":" + port + status));
+        forwardAddressText.setMessage(EasyTierLang.labelForwardAddress(
+                Text.translatable("easytier.label.forward_value", ip + ":" + port,
+                        Text.translatable("easytier.status.forward_suffix", status))));
     }
 
     private void updateFileNamePreview() {
@@ -801,7 +806,7 @@ public class EasyTierConfigScreen extends Screen {
         String safe = FileSanitizer.sanitize(name);
         currentFileName = safe + ".toml";
         if (fileNameText != null) {
-            fileNameText.setMessage(Text.literal("文件: " + currentFileName));
+            fileNameText.setMessage(EasyTierLang.labelFile(currentFileName));
         }
     }
 
@@ -811,11 +816,11 @@ public class EasyTierConfigScreen extends Screen {
         boolean pending = service.isStartPending();
         startButton.active = service.isPlatformSupported() && !pending;
         if (pending) {
-            startButton.setMessage(Text.literal("启动中..."));
+            startButton.setMessage(EasyTierLang.buttonStarting());
         } else if (running) {
-            startButton.setMessage(Text.literal("停止"));
+            startButton.setMessage(EasyTierLang.buttonStop());
         } else {
-            startButton.setMessage(Text.literal("启动"));
+            startButton.setMessage(EasyTierLang.buttonStart());
         }
         refreshButton.active = running && !refreshing;
         applyPortForwardBtn.active = running && portForwardToggle.getValue();
@@ -936,9 +941,10 @@ public class EasyTierConfigScreen extends Screen {
         // 状态文字更新
         if (statusText != null) {
             boolean running = service.isRunning();
-            String status = running ? "运行中" : (service.isStartPending() ? "启动中..." : "已停止");
+            Text status = running ? EasyTierLang.statusRunning()
+                    : (service.isStartPending() ? EasyTierLang.statusStarting() : EasyTierLang.statusStopped());
             int statusColor = running ? 0x55FF55 : (service.isStartPending() ? 0xFFFF55 : 0xFF5555);
-            statusText.setMessage(Text.literal("状态: " + status));
+            statusText.setMessage(EasyTierLang.labelStatusValue(status));
             statusText.setTextColor(statusColor);
         }
 
@@ -952,7 +958,7 @@ public class EasyTierConfigScreen extends Screen {
             int titleY = configList.getTopY() - LOG_TITLE_H - 1;
             context.fill(logX, titleY, logX + logW, titleY + LOG_TITLE_H, 0xFF1A1A1A);
             context.drawBorder(logX, titleY, logW, LOG_TITLE_H, 0xFF333333);
-            context.drawTextWithShadow(this.textRenderer, "配置列表", logX + 4, titleY + 2, LABEL_COLOR);
+            context.drawTextWithShadow(this.textRenderer, EasyTierLang.trs("easytier.label.config_list"), logX + 4, titleY + 2, LABEL_COLOR);
         }
     }
 
@@ -963,7 +969,7 @@ public class EasyTierConfigScreen extends Screen {
 
         // 标题栏（在日志区域内部顶部）
         context.fill(logX, logY, logX + logW, logY + LOG_TITLE_H, 0xFF1A1A1A);
-        context.drawTextWithShadow(this.textRenderer, "运行日志", logX + 4, logY + 2, 0xAAAAAA);
+        context.drawTextWithShadow(this.textRenderer, EasyTierLang.trs("easytier.label.log"), logX + 4, logY + 2, 0xAAAAAA);
 
         // 错误提示（标题栏右侧，红色闪烁）
         if (errorMessage != null && !errorMessage.isEmpty()) {
@@ -971,7 +977,7 @@ public class EasyTierConfigScreen extends Screen {
             if (elapsed < 15000) {
                 boolean blink = (elapsed / 500) % 2 == 0;
                 int errColor = blink ? 0xFFFF5555 : 0xFFAA0000;
-                String errLabel = "错误!";
+                String errLabel = EasyTierLang.trs("easytier.label.error");
                 int labelW = this.textRenderer.getWidth(errLabel);
                 context.drawTextWithShadow(this.textRenderer, errLabel, logX + logW - labelW - 4, logY + 2, errColor);
             } else {

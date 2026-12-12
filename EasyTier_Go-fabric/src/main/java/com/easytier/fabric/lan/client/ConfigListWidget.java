@@ -63,7 +63,7 @@ public class ConfigListWidget extends EntryListWidget<ConfigListWidget.ConfigEnt
         ConfigEntry selected = this.getSelectedOrNull();
         if (selected != null) {
             builder.put(net.minecraft.client.gui.screen.narration.NarrationPart.USAGE,
-                    Text.literal("配置: " + selected.name));
+                    EasyTierLang.labelConfigList());
         }
     }
 
@@ -83,7 +83,7 @@ public class ConfigListWidget extends EntryListWidget<ConfigListWidget.ConfigEnt
             }
             context.drawTextWithShadow(client.textRenderer, name, x + 4, y + 4, color);
             // 提示
-            context.drawTextWithShadow(client.textRenderer, Text.literal("点击加载"),
+            context.drawTextWithShadow(client.textRenderer, EasyTierLang.labelClickToLoad(),
                     x + entryWidth - 60, y + 4, 0x808080);
         }
 

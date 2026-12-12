@@ -2,101 +2,112 @@ package com.easytier.fabric.lan.mixin;
 
 import com.easytier.fabric.lan.client.EasyTierAutoStartScreen;
 import com.easytier.fabric.lan.client.EasyTierConfigScreen;
+import com.easytier.fabric.lan.client.EasyTierGuiLayout;
+import com.easytier.fabric.lan.client.EasyTierLang;
 import com.easytier.fabric.lan.platform.PlatformDetector;
 import net.minecraft.client.gui.screen.DirectConnectScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.widget.TextWidget;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+
 /**
- * 在"直接连接"界面中注入 EasyTier 联机配置按钮和自动连接配置页入口。
- * EasyTier 按钮紧贴地址输入框下方。
+ * 在"直接连接"界面注入 EasyTier 入口。
+ *
+ * 软绑定：底部"连接"按钮通过翻译键 selectServer.select / gui.done 定位，
+ * 地址输入框按几何结构取最靠下的输入框，不再比较显示文本。
  */
 @Mixin(DirectConnectScreen.class)
 public abstract class DirectConnectScreenMixin extends Screen {
 
-    private TextFieldWidget addressField;
+    private static final int ROW_H = 20;
+    private static final int HALF_GAP = 5;
+    private static final int TOTAL_W = 200;
 
     protected DirectConnectScreenMixin(Text title) {
         super(title);
     }
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void addEasyTierButton(CallbackInfo ci) {
+    private void easytier$addButtons(CallbackInfo ci) {
         PlatformDetector.detect();
         if (!PlatformDetector.isSupported()) {
             return;
         }
 
+        List<ClickableWidget> widgets = EasyTierGuiLayout.collectWidgets(this);
         int cx = this.width / 2;
 
-        // 找到地址输入框作为锚点
-        for (var child : this.children()) {
-            if (child instanceof TextFieldWidget field) {
-                addressField = field;
-                break;
+        ClickableWidget connectButton = EasyTierGuiLayout.findByKeys(widgets,
+                "selectServer.select", "gui.done", "multiplayer.connect");
+        if (connectButton == null) {
+            connectButton = EasyTierGuiLayout.bottomMost(widgets, w -> w.getWidth() >= 100 && w.getHeight() <= 30);
+        }
+        ClickableWidget addressField = EasyTierGuiLayout.bottomMost(widgets, w -> w instanceof TextFieldWidget);
+
+        int buttonW = Math.min(TOTAL_W, Math.max(120, this.width - 40));
+        int halfW = (buttonW - HALF_GAP) / 2;
+        int x = cx - buttonW / 2;
+
+        int preferred = addressField != null
+                ? addressField.getY() + addressField.getHeight() + EasyTierGuiLayout.ROW_GAP
+                : this.height / 2;
+        if (connectButton != null) {
+            preferred = Math.min(preferred, EasyTierGuiLayout.above(connectButton));
+        }
+        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, this.height, widgets);
+        boolean compact = false;
+        if (y == EasyTierGuiLayout.NO_ROW) {
+            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
+            if (spot == null) {
+                return;
             }
+            x = spot[0];
+            y = spot[1];
+            buttonW = EasyTierGuiLayout.COMPACT;
+            halfW = buttonW;
+            compact = true;
         }
 
-        // 找到底部"连接"按钮，EasyTier 行必须放在它上方，避免把按钮挤出屏幕
-        int connectButtonY = -1;
-        for (var child : this.children()) {
-            if (child instanceof ClickableWidget widget) {
-                String msg = widget.getMessage().getString();
-                if (msg.equals("连接") || msg.equals("Connect")
-                        || msg.equals("加入服务器") || msg.equals("Join Server")) {
-                    connectButtonY = Math.max(connectButtonY, widget.getY());
-                }
-            }
-        }
-
-        int anchorBottom = addressField != null
-                ? addressField.getY() + addressField.getHeight()
-                : this.height / 4 + 96;
-        int buttonY = anchorBottom + 4;
-        if (connectButtonY > 0) {
-            int maxRowY = connectButtonY - 24;
-            if (buttonY > maxRowY) {
-                buttonY = Math.max(anchorBottom, maxRowY);
-            }
-        }
-
-        // EasyTier 配置按钮（左半）
         ButtonWidget easyTierButton = ButtonWidget.builder(
-                        Text.literal("EasyTier 联机配置"),
+                        compact ? Text.literal("ET") : EasyTierLang.buttonOpenConfig(),
                         btn -> {
                             if (this.client != null) {
                                 this.client.setScreen(new EasyTierConfigScreen(this));
                             }
                         })
-                .dimensions(cx - 100, buttonY, 95, 20)
+                .dimensions(x, y, halfW, ROW_H)
                 .build();
         this.addDrawableChild(easyTierButton);
 
-        // 自动连接配置入口（右半）：打开独立的自动启动单一配置页
-        ButtonWidget autoConnectButton = ButtonWidget.builder(
-                        Text.literal("自动连接设置"),
-                        btn -> {
-                            if (this.client != null) {
-                                this.client.setScreen(new EasyTierAutoStartScreen(this));
-                            }
-                        })
-                .dimensions(cx + 5, buttonY, 95, 20)
-                .build();
-        this.addDrawableChild(autoConnectButton);
+        if (!compact) {
+            ButtonWidget autoConnectButton = ButtonWidget.builder(
+                            EasyTierLang.buttonAutoStart(),
+                            btn -> {
+                                if (this.client != null) {
+                                    this.client.setScreen(new EasyTierAutoStartScreen(this));
+                                }
+                            })
+                    .dimensions(x + halfW + HALF_GAP, y, halfW, ROW_H)
+                    .build();
+            this.addDrawableChild(autoConnectButton);
+        } else {
+            easyTierButton.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(
+                    EasyTierLang.msgAutoStartHint()));
+        }
 
-        // 只有在不挤占"连接"按钮时才显示提示文字
-        if (connectButtonY < 0 || buttonY + 34 <= connectButtonY - 2) {
-            int hintY = buttonY + 24;
-            this.addDrawableChild(new net.minecraft.client.gui.widget.TextWidget(
-                    cx - 100, hintY, 200, 10,
-                    Text.literal("自动连接设置：进入多人联机页时自动启动一份 TOML 配置"),
+        if (connectButton == null || y + ROW_H + 12 <= connectButton.getY() - 2) {
+            this.addDrawableChild(new TextWidget(
+                    x, y + ROW_H + 2, buttonW, 10,
+                    EasyTierLang.msgAutoStartHint(),
                     this.textRenderer));
         }
     }

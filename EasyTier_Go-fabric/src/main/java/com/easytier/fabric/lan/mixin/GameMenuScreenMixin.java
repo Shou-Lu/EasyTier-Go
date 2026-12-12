@@ -1,105 +1,107 @@
 package com.easytier.fabric.lan.mixin;
 
 import com.easytier.fabric.lan.client.EasyTierConfigScreen;
+import com.easytier.fabric.lan.client.EasyTierGuiLayout;
+import com.easytier.fabric.lan.client.EasyTierLang;
 import com.easytier.fabric.lan.platform.PlatformDetector;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.ParentElement;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.LayoutWidget;
 import net.minecraft.text.Text;
-
-import java.util.ArrayList;
-import java.util.List;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+
 /**
- * 在暂停菜单（ESC菜单）中注入 EasyTier 联机按钮
- * 位置：紧贴在"保存并退出/退出游戏"按钮下方，作为其附属入口
- * 不依赖"对局域网开放"界面，开启局域网后仍可访问
+ * 在暂停菜单（ESC 菜单）中注入 EasyTier 联机按钮。
+ *
+ * 定位方式（软绑定，不依赖显示文本）：
+ * 1) 先按原版翻译键找“断开连接 / 保存并退出到标题”按钮（menu.disconnect / menu.returnToMenu），
+ *    与当前语言无关；
+ * 2) 找不到时按几何结构取屏幕最靠下的原生按钮作为锚点；
+ * 3) 最后在该锚点附近挑一个不与任何已有控件重叠的行。
+ *
+ * 这样在多人游戏（按钮是“断开连接”）、任意语言、以及改过按钮文本的整合包里都不会错位。
  */
 @Mixin(GameMenuScreen.class)
 public abstract class GameMenuScreenMixin extends Screen {
+
+    /** 界面宽度上限内可用的按钮宽度 */
+    private static final int MAX_BUTTON_W = 204;
 
     protected GameMenuScreenMixin(Text title) {
         super(title);
     }
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void addEasyTierButton(CallbackInfo ci) {
+    private void easytier$addConfigButton(CallbackInfo ci) {
         PlatformDetector.detect();
         if (!PlatformDetector.isSupported()) {
             return;
         }
 
-        int centerX = this.width / 2;
+        List<ClickableWidget> widgets = EasyTierGuiLayout.collectWidgets(this);
 
-        // 递归收集按钮：1.20.1 原版暂停菜单使用 GridWidget 包裹按钮，
-        // 只遍历 this.children() 可能找不到"保存并退出"按钮。
-        List<ClickableWidget> widgets = new ArrayList<>();
-        for (Element child : this.children()) {
-            collectClickableWidgets(child, widgets);
+        // ===== 1. 按翻译键定位底部按钮（语言无关） =====
+        ClickableWidget anchor = EasyTierGuiLayout.findByKeys(widgets,
+                "menu.disconnect", "menu.returnToMenu", "menu.returnToGame");
+
+        // ===== 2. 几何兜底：屏幕最靠下且宽度接近整行的按钮 =====
+        if (anchor == null) {
+            int minWidth = Math.min(MAX_BUTTON_W, this.width - 40) / 2;
+            anchor = EasyTierGuiLayout.bottomMost(widgets,
+                    w -> w.getWidth() >= minWidth && w.getHeight() <= 30);
         }
 
-        ClickableWidget quitButton = null;
-        for (ClickableWidget widget : widgets) {
-            String msg = widget.getMessage().getString();
-            if (msg.contains("保存并退回") || msg.contains("退回到标题")
-                    || msg.contains("Save and Quit")) {
-                quitButton = widget;
+        // ===== 3. 挑一个空行 =====
+        int buttonW = Math.min(MAX_BUTTON_W, Math.max(120, this.width - 40));
+        int x = (this.width - buttonW) / 2;
+        // 优先放在锚点（断开连接/保存并退出）正下方，这也是本模组一直想表达的位置
+        int preferred = anchor != null
+                ? EasyTierGuiLayout.below(anchor)
+                : this.height / 4 + 104;
+        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW,
+                this.height, widgets);
+        boolean compact = false;
+        if (y == EasyTierGuiLayout.NO_ROW) {
+            // 整屏被原版/整合包按钮占满，退到角落按钮，保证一定可见且不重叠
+            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
+            if (spot == null) {
+                return;
             }
+            x = spot[0];
+            y = spot[1];
+            buttonW = EasyTierGuiLayout.COMPACT;
+            compact = true;
         }
 
-        // 位置：退出按钮正下方 4 像素；如果该位置已被其它模组按钮占用，将其下移
-        int buttonY;
-        if (quitButton != null) {
-            int quitBottom = quitButton.getY() + quitButton.getHeight();
-            buttonY = quitBottom + 4;
-            if (buttonY + 20 > this.height - 4) {
-                buttonY = Math.max(4, this.height - 24);
-            }
-            for (ClickableWidget widget : widgets) {
-                if (widget == quitButton || widget.getHeight() > 30) {
-                    continue;
-                }
-                int top = widget.getY();
-                int bottom = top + widget.getHeight();
-                if (bottom > buttonY && top < buttonY + 20) {
-                    widget.setY(widget.getY() + 24);
-                }
-            }
-        } else {
-            buttonY = Math.min(this.height / 4 + 104, this.height - 24);
+        // 最后一道保险：绝不覆盖锚点按钮本身
+        if (anchor != null && y != EasyTierGuiLayout.NO_ROW && !compact
+                && EasyTierGuiLayout.overlapsAny(List.of(anchor), x, y, buttonW,
+                EasyTierGuiLayout.BUTTON_H)) {
+            y = EasyTierGuiLayout.clampTop(
+                    anchor.getY() + anchor.getHeight() + EasyTierGuiLayout.ROW_GAP, this.height);
         }
+
 
         ButtonWidget easyTierButton = ButtonWidget.builder(
-                        Text.literal("EasyTier 联机配置"),
+                        compact ? Text.literal("ET") : EasyTierLang.buttonOpenConfig(),
                         btn -> {
                             if (this.client != null) {
                                 this.client.setScreen(new EasyTierConfigScreen(this));
                             }
                         })
-                .dimensions(centerX - 102, buttonY, 204, 20)
+                .dimensions(x, y, buttonW, EasyTierGuiLayout.BUTTON_H)
                 .build();
+        if (compact) {
+            easyTierButton.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(
+                    EasyTierLang.buttonOpenConfig()));
+        }
 
         this.addDrawableChild(easyTierButton);
-    }
-
-    private static void collectClickableWidgets(Object element, List<ClickableWidget> out) {
-        if (element instanceof ClickableWidget widget) {
-            out.add(widget);
-        }
-        if (element instanceof LayoutWidget layout) {
-            layout.forEachElement(child -> collectClickableWidgets(child, out));
-        } else if (element instanceof ParentElement parent) {
-            for (Element child : parent.children()) {
-                collectClickableWidgets(child, out);
-            }
-        }
     }
 }

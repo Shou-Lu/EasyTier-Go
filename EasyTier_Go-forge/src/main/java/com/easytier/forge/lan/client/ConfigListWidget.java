@@ -62,7 +62,7 @@ public class ConfigListWidget extends AbstractSelectionList<ConfigListWidget.Con
         ConfigEntry selected = this.getSelected();
         if (selected != null) {
             builder.add(net.minecraft.client.gui.narration.NarratedElementType.USAGE,
-                    Component.literal("配置: " + selected.name));
+                    EasyTierLang.labelConfigList());
         }
     }
 
@@ -81,7 +81,7 @@ public class ConfigListWidget extends AbstractSelectionList<ConfigListWidget.Con
                 color = 0x55FF55;
             }
             guiGraphics.drawString(minecraft.font, name, x + 4, y + 4, color, false);
-            guiGraphics.drawString(minecraft.font, Component.literal("点击加载"),
+            guiGraphics.drawString(minecraft.font, EasyTierLang.labelClickToLoad(),
                     x + entryWidth - 60, y + 4, 0x808080, false);
         }
 

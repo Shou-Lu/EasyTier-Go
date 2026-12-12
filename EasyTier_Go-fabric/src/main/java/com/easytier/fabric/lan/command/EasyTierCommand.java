@@ -1,5 +1,6 @@
 package com.easytier.fabric.lan.command;
 
+import com.easytier.fabric.lan.client.EasyTierLang;
 import com.easytier.fabric.lan.EasyTierService;
 import com.easytier.fabric.lan.config.ConfigManager;
 import com.easytier.fabric.lan.config.FileSanitizer;
@@ -171,42 +172,41 @@ public class EasyTierCommand {
 
         // Android 阻断
         if (service.isAndroid()) {
-            ctx.getSource().sendError(Text.literal(
-                    "EasyTier Fabric LAN 不支持 Android 平台。请使用 EasyTier 官方 Android 应用建立虚拟网络，然后在 Minecraft 中直接连接虚拟 IP。"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.android_unsupported"));
             return 0;
         }
         if (!service.isPlatformSupported()) {
-            ctx.getSource().sendError(Text.literal("当前平台不支持 EasyTier"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.platform_unsupported"));
             return 0;
         }
 
         if (service.isRunning()) {
-            ctx.getSource().sendError(Text.literal("EasyTier 已在运行中，请先执行 /easytier stop"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.already_running"));
             return 0;
         }
 
         // 参数校验
         if (name == null || name.isEmpty() || name.length() > 32) {
-            ctx.getSource().sendError(Text.literal("网络名称必须为 1-32 个字符，允许字母、数字、下划线、连字符"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.name_length"));
             return 0;
         }
         if (!name.matches("[a-zA-Z0-9_-]+")) {
-            ctx.getSource().sendError(Text.literal("网络名称只能包含字母、数字、下划线、连字符"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.name_charset"));
             return 0;
         }
         if (relay == null || relay.isEmpty()) {
-            ctx.getSource().sendError(Text.literal("中继服务器不能为空，格式 host:port 或 tcp://host:port"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.relay_required"));
             return 0;
         }
 
         boolean ok = service.start(name, relay, secret, "et_fabric", true);
         if (ok) {
             String fileName = FileSanitizer.sanitize(name) + ".toml";
-            ctx.getSource().sendFeedback(() -> Text.literal(
-                    "EasyTier 已启动: " + name + " (" + fileName + ")"), true);
+            ctx.getSource().sendFeedback(
+                    () -> EasyTierLang.cmd("cmd.started", name, fileName), true);
             return 1;
         } else {
-            ctx.getSource().sendError(Text.literal("EasyTier 启动失败，请查看日志"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.start_failed"));
             return 0;
         }
     }
@@ -216,11 +216,11 @@ public class EasyTierCommand {
     private static int stop(CommandContext<ServerCommandSource> ctx) {
         EasyTierService service = EasyTierService.getInstance();
         if (!service.isRunning()) {
-            ctx.getSource().sendError(Text.literal("EasyTier 未在运行"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.not_running_err"));
             return 0;
         }
         service.stop();
-        ctx.getSource().sendFeedback(() -> Text.literal("EasyTier 已停止"), true);
+        ctx.getSource().sendFeedback(() -> EasyTierLang.cmd("cmd.stopped"), true);
         return 1;
     }
 
@@ -231,7 +231,7 @@ public class EasyTierCommand {
         EasyTierProcessManager pm = service.getProcessManager();
 
         if (!service.isRunning()) {
-            ctx.getSource().sendFeedback(() -> Text.literal("EasyTier 未运行"), false);
+            ctx.getSource().sendFeedback(() -> EasyTierLang.cmd("cmd.not_running"), false);
             return 1;
         }
 
@@ -240,15 +240,13 @@ public class EasyTierCommand {
         String fileName = cfg != null ? cfg.toFileName() : "?";
         String ip = service.getVirtualIp();
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("运行中: ").append(name).append("（").append(fileName).append("）");
-        if (ip != null) {
-            sb.append("，虚拟 IP ").append(ip);
-        } else {
-            sb.append("，虚拟 IP 待分配");
-        }
+        Text message = EasyTierLang.cmd("cmd.status_running", name, fileName);
+        message = message.copy().append(ip != null
+                ? EasyTierLang.cmd("cmd.status_ip", ip)
+                : EasyTierLang.cmd("cmd.status_ip_pending"));
 
-        ctx.getSource().sendFeedback(() -> Text.literal(sb.toString()), false);
+        final Text finalMessage = message;
+        ctx.getSource().sendFeedback(() -> finalMessage, false);
         return 1;
     }
 
@@ -269,7 +267,7 @@ public class EasyTierCommand {
     private static int runCliAndFeedback(CommandContext<ServerCommandSource> ctx, String command) {
         EasyTierService service = EasyTierService.getInstance();
         if (!service.isRunning()) {
-            ctx.getSource().sendError(Text.literal("EasyTier 未在运行"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.not_running_err"));
             return 0;
         }
         EasyTierCliRunner cli = service.getCliRunner();
@@ -278,9 +276,9 @@ public class EasyTierCommand {
             case "peer": output = cli.peer(); break;
             case "node": output = cli.node(); break;
             case "route": output = cli.route(); break;
-            default: output = "未知命令";
+            default: output = EasyTierLang.cmds("cmd.unknown_command");
         }
-        String finalOutput = output.isEmpty() ? "(无输出)" : output;
+        String finalOutput = output.isEmpty() ? EasyTierLang.cmds("cmd.no_output") : output;
         ctx.getSource().sendFeedback(() -> Text.literal(finalOutput), false);
         return 1;
     }
@@ -290,12 +288,12 @@ public class EasyTierCommand {
     private static int portForwardAdd(CommandContext<ServerCommandSource> ctx) {
         EasyTierService service = EasyTierService.getInstance();
         if (!service.isRunning()) {
-            ctx.getSource().sendError(Text.literal("EasyTier 未在运行"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.not_running_err"));
             return 0;
         }
         String protocol = StringArgumentType.getString(ctx, "protocol").toLowerCase();
         if (!protocol.equals("tcp") && !protocol.equals("udp")) {
-            ctx.getSource().sendError(Text.literal("协议必须是 tcp 或 udp"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.protocol_invalid"));
             return 0;
         }
         int bindPort = IntegerArgumentType.getInteger(ctx, "bind_port");
@@ -304,11 +302,11 @@ public class EasyTierCommand {
 
         boolean ok = service.getProcessManager().addPortForward(protocol, bindPort, virtualIp, mcPort);
         if (ok) {
-            ctx.getSource().sendFeedback(() -> Text.literal(
-                    "端口转发已添加: " + protocol + " 0.0.0.0:" + bindPort + " -> " + virtualIp + ":" + mcPort), true);
+            ctx.getSource().sendFeedback(() -> EasyTierLang.cmd(
+                    "cmd.pf_added", protocol, bindPort, virtualIp, mcPort), true);
             return 1;
         } else {
-            ctx.getSource().sendError(Text.literal("端口转发添加失败"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.pf_add_failed"));
             return 0;
         }
     }
@@ -316,19 +314,19 @@ public class EasyTierCommand {
     private static int portForwardRemove(CommandContext<ServerCommandSource> ctx) {
         EasyTierService service = EasyTierService.getInstance();
         if (!service.isRunning()) {
-            ctx.getSource().sendError(Text.literal("EasyTier 未在运行"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.not_running_err"));
             return 0;
         }
         String protocol = StringArgumentType.getString(ctx, "protocol").toLowerCase();
         int bindPort = IntegerArgumentType.getInteger(ctx, "bind_port");
         boolean ok = service.getProcessManager().removePortForward(protocol, bindPort);
         if (ok) {
-            ctx.getSource().sendFeedback(() -> Text.literal(
-                    "端口转发已移除: " + protocol + " 0.0.0.0:" + bindPort), true);
+            ctx.getSource().sendFeedback(
+                    () -> EasyTierLang.cmd("cmd.pf_removed", protocol, bindPort), true);
             return 1;
         } else {
-            ctx.getSource().sendError(Text.literal(
-                    "端口转发移除失败: " + protocol + " 0.0.0.0:" + bindPort));
+            ctx.getSource().sendError(
+                    EasyTierLang.cmd("cmd.pf_remove_failed", protocol, bindPort));
             return 0;
         }
     }
@@ -336,25 +334,25 @@ public class EasyTierCommand {
     private static int portForwardList(CommandContext<ServerCommandSource> ctx) {
         EasyTierService service = EasyTierService.getInstance();
         if (!service.isRunning()) {
-            ctx.getSource().sendError(Text.literal("EasyTier 未在运行"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.not_running_err"));
             return 0;
         }
         String output = service.getCliRunner().portForwardList();
         List<EasyTierProcessManager.PortForwardRule> rules = service.getProcessManager().getActivePortForwards();
         StringBuilder sb = new StringBuilder();
-        if (!output.isEmpty() && !output.startsWith("错误")) {
+        if (!output.isEmpty() && !output.startsWith("错误") && !output.startsWith("Error")) {
             sb.append(output);
         }
         if (!rules.isEmpty()) {
             if (sb.length() > 0) sb.append("\n");
-            sb.append("已添加的转发规则:\n");
+            sb.append(EasyTierLang.cmds("cmd.pf_rules_header"));
             for (EasyTierProcessManager.PortForwardRule r : rules) {
                 sb.append("  ").append(r.protocol).append(" 0.0.0.0:").append(r.bindPort)
                         .append(" -> ").append(r.virtualIp).append(":").append(r.mcPort).append("\n");
             }
         }
         if (sb.length() == 0) {
-            sb.append("(无端口转发规则)");
+            sb.append(EasyTierLang.cmds("cmd.pf_rules_empty"));
         }
         String finalOutput = sb.toString();
         ctx.getSource().sendFeedback(() -> Text.literal(finalOutput), false);
@@ -367,15 +365,15 @@ public class EasyTierCommand {
         EasyTierService service = EasyTierService.getInstance();
         Map<String, TomlConfig> all = service.scanAllConfigs();
         if (all.isEmpty()) {
-            ctx.getSource().sendFeedback(() -> Text.literal("(无配置文件)"), false);
+            ctx.getSource().sendFeedback(() -> EasyTierLang.cmd("cmd.config_none"), false);
             return 1;
         }
-        StringBuilder sb = new StringBuilder("配置列表:\n");
+        StringBuilder sb = new StringBuilder(EasyTierLang.cmds("cmd.config_list_header"));
         for (Map.Entry<String, TomlConfig> entry : all.entrySet()) {
             sb.append("  ").append(entry.getKey());
             TomlConfig cfg = entry.getValue();
             if (cfg.isCorrupted()) {
-                sb.append(" [损坏]");
+                sb.append(EasyTierLang.cmds("cmd.config_corrupted_tag"));
             } else {
                 sb.append(" (").append(cfg.toFileName()).append(")");
             }
@@ -392,25 +390,25 @@ public class EasyTierCommand {
         String name = StringArgumentType.getString(ctx, "network_name");
 
         if (!cm.configExists(name)) {
-            ctx.getSource().sendError(Text.literal(
-                    "配置不存在: " + FileSanitizer.sanitize(name) + ".toml"));
+            ctx.getSource().sendError(
+                    EasyTierLang.cmd("cmd.config_not_found", FileSanitizer.sanitize(name)));
             return 0;
         }
 
         TomlConfig cfg = cm.loadConfig(name);
         if (cfg == null || cfg.isCorrupted()) {
-            ctx.getSource().sendError(Text.literal("配置已损坏"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.config_corrupted"));
             return 0;
         }
 
         String actualName = cfg.getNetworkName() != null && !cfg.getNetworkName().isEmpty()
                 ? cfg.getNetworkName() : name;
         cm.writeActive(new ConfigManager.ActiveConfig(actualName, true));
-        ctx.getSource().sendFeedback(() -> Text.literal(
-                "已设置活动配置: " + actualName
-                        + "\n文件: " + cfg.toFileName()
-                        + "\n中继: " + (cfg.getRelayServer() != null ? cfg.getRelayServer() : "?")
-                        + "\n密码: " + (cfg.getNetworkSecret() != null && !cfg.getNetworkSecret().isEmpty() ? "已设置" : "无")), false);
+        String relayText = cfg.getRelayServer() != null ? cfg.getRelayServer() : "?";
+        String secretText = cfg.getNetworkSecret() != null && !cfg.getNetworkSecret().isEmpty()
+                ? EasyTierLang.cmds("cmd.secret_set") : EasyTierLang.cmds("cmd.secret_none");
+        ctx.getSource().sendFeedback(() -> EasyTierLang.cmd("cmd.config_active_set",
+                actualName, cfg.toFileName(), relayText, secretText), false);
         return 1;
     }
 
@@ -419,17 +417,17 @@ public class EasyTierCommand {
         EasyTierProcessManager pm = service.getProcessManager();
         TomlConfig current = pm.getCurrentConfig();
         if (current == null) {
-            ctx.getSource().sendError(Text.literal("当前没有运行中的配置"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.no_running_config"));
             return 0;
         }
 
         boolean ok = service.getConfigManager().saveConfig(current);
         if (ok) {
-            ctx.getSource().sendFeedback(() -> Text.literal(
-                    "配置已保存: " + current.toFileName()), true);
+            ctx.getSource().sendFeedback(
+                    () -> EasyTierLang.cmd("cmd.config_saved", current.toFileName()), true);
             return 1;
         } else {
-            ctx.getSource().sendError(Text.literal("保存失败"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.save_failed"));
             return 0;
         }
     }
@@ -443,19 +441,19 @@ public class EasyTierCommand {
         if (service.isRunning() && service.getProcessManager().getCurrentConfig() != null) {
             TomlConfig running = service.getProcessManager().getCurrentConfig();
             if (name.equalsIgnoreCase(running.getNetworkName())) {
-                ctx.getSource().sendError(Text.literal("正在运行的配置无法删除，请先停止"));
+                ctx.getSource().sendError(EasyTierLang.cmd("cmd.config_delete_running"));
                 return 0;
             }
         }
 
         boolean ok = cm.deleteConfig(name);
         if (ok) {
-            ctx.getSource().sendFeedback(() -> Text.literal(
-                    "已删除: " + FileSanitizer.sanitize(name) + ".toml"), true);
+            ctx.getSource().sendFeedback(
+                    () -> EasyTierLang.cmd("cmd.config_deleted", FileSanitizer.sanitize(name)), true);
             return 1;
         } else {
-            ctx.getSource().sendError(Text.literal(
-                    "配置不存在: " + FileSanitizer.sanitize(name) + ".toml"));
+            ctx.getSource().sendError(
+                    EasyTierLang.cmd("cmd.config_not_found", FileSanitizer.sanitize(name)));
             return 0;
         }
     }
@@ -475,21 +473,19 @@ public class EasyTierCommand {
         }
 
         if (active == null || active.network_name == null) {
-            ctx.getSource().sendError(Text.literal(
-                    "未设置活动配置，请先执行 /easytier config use <network_name>"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.no_active_config"));
             return 0;
         }
 
         if (!cm.configExists(active.network_name)) {
-            ctx.getSource().sendError(Text.literal(
-                    "配置文件不存在: " + FileSanitizer.sanitize(active.network_name)
-                            + ".toml，请执行 /easytier config list 查看可用配置"));
+            ctx.getSource().sendError(EasyTierLang.cmd(
+                    "cmd.config_file_missing", FileSanitizer.sanitize(active.network_name)));
             return 0;
         }
 
         TomlConfig cfg = cm.loadConfig(active.network_name);
         if (cfg == null || cfg.isCorrupted()) {
-            ctx.getSource().sendError(Text.literal("配置文件已损坏"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.config_file_corrupted"));
             return 0;
         }
 
@@ -508,10 +504,10 @@ public class EasyTierCommand {
                 cfg.isDhcp());
 
         if (ok) {
-            ctx.getSource().sendFeedback(() -> Text.literal("已重启: " + name), true);
+            ctx.getSource().sendFeedback(() -> EasyTierLang.cmd("cmd.reloaded", name), true);
             return 1;
         } else {
-            ctx.getSource().sendError(Text.literal("重启失败，请查看日志"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.reload_failed"));
             return 0;
         }
     }
@@ -527,16 +523,18 @@ public class EasyTierCommand {
         ConfigManager.ActiveConfig active = cm.readWorldActive(worldName);
 
         StringBuilder sb = new StringBuilder();
-        sb.append("服务器自启动开关: ").append(globalEnabled ? "开启" : "关闭");
-        sb.append("\n世界: ").append(worldName);
+        sb.append(EasyTierLang.cmds("cmd.autostart_switch",
+                globalEnabled ? EasyTierLang.cmds("cmd.on") : EasyTierLang.cmds("cmd.off")));
+        sb.append(EasyTierLang.cmds("cmd.autostart_world", worldName));
         if (active != null && active.network_name != null && !active.network_name.isEmpty()) {
-            sb.append("\n世界配置: ").append(active.network_name);
+            sb.append(EasyTierLang.cmds("cmd.autostart_world_config", active.network_name));
             if (!cm.configExists(active.network_name)) {
-                sb.append("（配置文件不存在）");
+                sb.append(EasyTierLang.cmds("cmd.autostart_file_missing"));
             }
-            sb.append("\n世界自启动: ").append(active.auto_start ? "开启" : "关闭");
+            sb.append(EasyTierLang.cmds("cmd.autostart_world_switch",
+                    active.auto_start ? EasyTierLang.cmds("cmd.on") : EasyTierLang.cmds("cmd.off")));
         } else {
-            sb.append("\n世界配置: 未设置");
+            sb.append(EasyTierLang.cmds("cmd.autostart_world_unset"));
         }
 
         String message = sb.toString();
@@ -558,11 +556,11 @@ public class EasyTierCommand {
                 worldOk = cm.writeWorldActive(worldName, new ConfigManager.ActiveConfig(existing.network_name, false));
             }
             if (switchOk && worldOk) {
-                ctx.getSource().sendFeedback(() -> Text.literal(
-                        "已关闭服务器世界自启动（世界: " + worldName + "）"), true);
+                ctx.getSource().sendFeedback(
+                        () -> EasyTierLang.cmd("cmd.autostart_off_ok", worldName), true);
                 return 1;
             } else {
-                ctx.getSource().sendError(Text.literal("关闭自启动失败，请检查 server.toml 写入权限"));
+                ctx.getSource().sendError(EasyTierLang.cmd("cmd.autostart_off_failed"));
                 return 0;
             }
         }
@@ -581,21 +579,23 @@ public class EasyTierCommand {
             if (configs.size() == 1) {
                 name = configs.get(0);
             } else {
-                String available = configs.isEmpty() ? "无" : String.join(", ", configs);
-                ctx.getSource().sendError(Text.literal(
-                        "请指定网络配置: /easytier autostart on <网络名称>（可用配置: " + available + "）"));
+                String available = configs.isEmpty()
+                        ? EasyTierLang.cmds("cmd.none") : String.join(", ", configs);
+                ctx.getSource().sendError(
+                        EasyTierLang.cmd("cmd.autostart_need_name", available));
                 return 0;
             }
         }
 
         if (!cm.configExists(name)) {
-            ctx.getSource().sendError(Text.literal(
-                    "配置不存在: " + FileSanitizer.sanitize(name) + ".toml"));
+            ctx.getSource().sendError(
+                    EasyTierLang.cmd("cmd.config_not_found", FileSanitizer.sanitize(name)));
             return 0;
         }
         TomlConfig cfg = cm.loadConfig(name);
         if (cfg == null || cfg.isCorrupted()) {
-            ctx.getSource().sendError(Text.literal("配置已损坏: " + FileSanitizer.sanitize(name) + ".toml"));
+            ctx.getSource().sendError(
+                    EasyTierLang.cmd("cmd.config_corrupted_named", FileSanitizer.sanitize(name)));
             return 0;
         }
         if (cfg.getNetworkName() != null && !cfg.getNetworkName().isEmpty()) {
@@ -606,14 +606,14 @@ public class EasyTierCommand {
         boolean worldOk = switchOk && cm.writeWorldActive(worldName, new ConfigManager.ActiveConfig(name, true));
         if (switchOk && worldOk) {
             final String startedName = name;
-            ctx.getSource().sendFeedback(() -> Text.literal(
-                    "已开启服务器世界自启动: " + startedName + "（世界: " + worldName + "）"), true);
+            ctx.getSource().sendFeedback(
+                    () -> EasyTierLang.cmd("cmd.autostart_on_ok", startedName, worldName), true);
             return 1;
         } else {
             if (switchOk) {
                 cm.setAutoStartOnWorldLoad(false);
             }
-            ctx.getSource().sendError(Text.literal("开启自启动失败，请检查配置目录写入权限"));
+            ctx.getSource().sendError(EasyTierLang.cmd("cmd.autostart_on_failed"));
             return 0;
         }
     }
@@ -630,26 +630,7 @@ public class EasyTierCommand {
     // ==================== usage ====================
 
     private static int showUsage(CommandContext<ServerCommandSource> ctx) {
-        String usage = """
-                EasyTier 命令用法:
-                /easytier start <网络名称> <中继服务器> [密码]  - 启动 EasyTier
-                /easytier stop                                  - 停止 EasyTier
-                /easytier status                                - 查看状态
-                /easytier peer                                  - 查看节点列表
-                /easytier node                                  - 查看本节点信息
-                /easytier route                                 - 查看路由表
-                /easytier portforward add <tcp|udp> <端口> <虚拟IP> <MC端口>
-                /easytier portforward remove <tcp|udp> <端口>
-                /easytier portforward list
-                /easytier config list
-                /easytier config use <网络名称>
-                /easytier config save
-                /easytier config delete <网络名称>
-                /easytier autostart on [网络名称]
-                /easytier autostart off
-                /easytier autostart status
-                /easytier reload
-                兼容: /easytier <网络名称> <中继服务器> [密码]""";
+        String usage = EasyTierLang.cmds("cmd.usage");
         ctx.getSource().sendFeedback(() -> Text.literal(usage), false);
         return 1;
     }

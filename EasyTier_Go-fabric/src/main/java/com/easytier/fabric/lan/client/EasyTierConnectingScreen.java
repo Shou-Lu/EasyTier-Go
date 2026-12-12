@@ -20,16 +20,16 @@ public class EasyTierConnectingScreen extends Screen {
     private ButtonWidget actionButton;
 
     public EasyTierConnectingScreen(Screen parent, String target) {
-        super(Text.literal("EasyTier 联机"));
+        super(EasyTierLang.titleConnecting());
         this.parent = parent;
         this.target = target;
-        this.status = "正在准备 EasyTier 网络...";
+        this.status = null;
     }
 
     @Override
     protected void init() {
         int y = this.height / 2 + 34;
-        this.actionButton = ButtonWidget.builder(Text.literal("取消"), btn -> onCancel())
+        this.actionButton = ButtonWidget.builder(EasyTierLang.buttonCancel(), btn -> onCancel())
                 .dimensions(this.width / 2 - 60, y, 120, 20)
                 .build();
         this.addDrawableChild(this.actionButton);
@@ -39,14 +39,15 @@ public class EasyTierConnectingScreen extends Screen {
         this.status = status != null ? status : "";
         this.error = null;
         if (this.actionButton != null) {
-            this.actionButton.setMessage(Text.literal("取消"));
+            this.actionButton.setMessage(EasyTierLang.buttonCancel());
         }
     }
 
     public void setError(String error) {
-        this.error = error != null ? error : "未知错误";
+        this.error = error != null && !error.isEmpty() ? error
+                : EasyTierLang.trs("easytier.msg.unknown_error");
         if (this.actionButton != null) {
-            this.actionButton.setMessage(Text.literal("返回"));
+            this.actionButton.setMessage(EasyTierLang.buttonBack());
         }
     }
 
@@ -62,7 +63,7 @@ public class EasyTierConnectingScreen extends Screen {
         context.drawCenteredTextWithShadow(this.textRenderer, this.title,
                 this.width / 2, this.height / 2 - 58, 0xFFFFFF);
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("目标: " + this.target),
+                EasyTierLang.labelTarget(this.target),
                 this.width / 2, this.height / 2 - 38, 0xA0A0A0);
 
         if (this.error != null) {
@@ -76,8 +77,11 @@ public class EasyTierConnectingScreen extends Screen {
                 y += this.textRenderer.fontHeight + 2;
             }
         } else {
+            Text statusText = this.status == null || this.status.isEmpty()
+                    ? EasyTierLang.tr("easytier.connecting.preparing")
+                    : Text.literal(this.status);
             context.drawCenteredTextWithShadow(this.textRenderer,
-                    Text.literal(this.status), this.width / 2, this.height / 2 - 8, 0x55FF55);
+                    statusText, this.width / 2, this.height / 2 - 8, 0x55FF55);
         }
 
         super.render(context, mouseX, mouseY, delta);

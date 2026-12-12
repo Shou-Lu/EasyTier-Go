@@ -1,6 +1,8 @@
 package com.easytier.fabric.lan.mixin;
 
 import com.easytier.fabric.lan.client.EasyTierConfigScreen;
+import com.easytier.fabric.lan.client.EasyTierGuiLayout;
+import com.easytier.fabric.lan.client.EasyTierLang;
 import com.easytier.fabric.lan.platform.PlatformDetector;
 import net.minecraft.client.gui.screen.OpenToLanScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -12,9 +14,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+
 /**
- * 在"对局域网开放"界面中注入 EasyTier 联机配置按钮
- * 位置：单独一行，放在"创建局域网世界/取消"按钮正上方，避免多按钮挤压重叠
+ * 在"对局域网开放"界面注入 EasyTier 联机配置按钮。
+ *
+ * 软绑定：按翻译键 lanServer.start / gui.cancel 找到底部原生按钮行，
+ * 在其上方挑一个空行；找不到锚点时退回几何兜底，绝不覆盖原生按钮。
  */
 @Mixin(OpenToLanScreen.class)
 public abstract class OpenToLanScreenMixin extends Screen {
@@ -24,27 +30,43 @@ public abstract class OpenToLanScreenMixin extends Screen {
     }
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void addEasyTierButton(CallbackInfo ci) {
+    private void easytier$addConfigButton(CallbackInfo ci) {
         PlatformDetector.detect();
         if (!PlatformDetector.isSupported()) {
             return;
         }
 
-        int centerX = this.width / 2;
+        List<ClickableWidget> widgets = EasyTierGuiLayout.collectWidgets(this);
 
-        // 原生"创建局域网世界/取消"按钮位于 height-28，保持不动。
-        // EasyTier 单独占一行放在它们上方，窄屏也不会互相覆盖。
-        int btnW = Math.min(200, Math.max(120, this.width - 40));
-        int buttonY = Math.max(4, this.height - 52);
+        ClickableWidget anchor = EasyTierGuiLayout.findByKeys(widgets, "lanServer.start", "gui.cancel");
+        if (anchor == null) {
+            anchor = EasyTierGuiLayout.bottomMost(widgets, w -> w.getWidth() >= 100 && w.getHeight() <= 30);
+        }
+
+        int buttonW = Math.min(200, Math.max(120, this.width - 40));
+        int x = (this.width - buttonW) / 2;
+        int preferred = anchor != null ? EasyTierGuiLayout.above(anchor) : this.height - 52;
+        int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, this.height, widgets);
+        boolean compact = false;
+        if (y == EasyTierGuiLayout.NO_ROW) {
+            int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
+            if (spot == null) {
+                return;
+            }
+            x = spot[0];
+            y = spot[1];
+            buttonW = EasyTierGuiLayout.COMPACT;
+            compact = true;
+        }
 
         ButtonWidget easyTierButton = ButtonWidget.builder(
-                        Text.literal("EasyTier 联机配置"),
+                        EasyTierLang.buttonOpenConfig(),
                         btn -> {
                             if (this.client != null) {
                                 this.client.setScreen(new EasyTierConfigScreen(this));
                             }
                         })
-                .dimensions(centerX - btnW / 2, buttonY, btnW, 20)
+                .dimensions(x, y, buttonW, EasyTierGuiLayout.BUTTON_H)
                 .build();
 
         this.addDrawableChild(easyTierButton);
