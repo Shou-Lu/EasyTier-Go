@@ -96,6 +96,16 @@ EasyTier mixin 已生效：ConnectScreen.startConnecting 拦截可用
 同时：自动启动完成且仍停留在多人游戏列表时，会自动重开列表重新 ping，避免列表停留在
 “进入界面时 EasyTier 尚未就绪”的失败状态。
 
+### V2.0.4 三次修订：IPv4 正则（最终根因）
+
+`IPV4_PATTERN` 曾被写成四重反斜杠，Java 编译出的正则变成字面量 `\d`，导致
+`isIpv4()` 对任何地址都返回 false —— `ensureForExistingNetwork()` 在第一行就返回 null，
+既不建转发也不写日志，游戏永远直连 `10.x.x.x` 而失败。
+
+修复后启动日志会打印 `EasyTier 自检通过：虚拟 IP 识别正常`；若再次被改坏，
+会直接打印 `EasyTier 自检失败：虚拟 IP 识别异常，虚拟 IP 转发将不可用！`。
+该正则已用 12 项用例（含应匹配 / 应拒绝 / 虚拟网段）验证。
+
 ## 功能特性
 
 - 游戏内一键配置 EasyTier 网络，无需手动操作命令行
