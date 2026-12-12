@@ -40,6 +40,11 @@ public final class EasyTierLang {
         return Component.translatable("easytier.button.autostart");
     }
 
+    /** 选项界面入口：打开自动连接配置页 */
+    public static Component buttonAutoStartOptions() {
+        return Component.translatable("easytier.button.autostart_options");
+    }
+
     public static Component buttonStart() {
         return Component.translatable("easytier.button.start");
     }

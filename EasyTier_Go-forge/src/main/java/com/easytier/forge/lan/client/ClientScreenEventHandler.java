@@ -5,13 +5,12 @@ import com.easytier.forge.lan.platform.PlatformDetector;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.screens.OptionsScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ShareToLanScreen;
-import net.minecraft.client.gui.screens.EditServerScreen;
-import net.minecraft.client.gui.screens.DirectJoinServerScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -105,12 +104,13 @@ public class ClientScreenEventHandler {
         try {
             if (screen instanceof PauseScreen) {
                 injectPauseScreen(screen, event);
-            } else if (screen instanceof EditServerScreen) {
-                injectEditServerScreen(screen, event);
-            } else if (screen instanceof DirectJoinServerScreen) {
-                injectDirectConnectScreen(screen, event);
             } else if (screen instanceof ShareToLanScreen) {
                 injectOpenToLanScreen(screen, event);
+            } else if (screen instanceof JoinMultiplayerScreen) {
+                // 进入多人游戏界面：只触发自动启动，不加任何按钮
+                AutoStartManager.onMultiplayerScreenOpened(screen.getMinecraft());
+            } else if (screen instanceof OptionsScreen) {
+                injectOptionsScreen(screen, event);
             }
         } catch (Throwable t) {
             com.easytier.forge.lan.EasyTierForgeLan.LOGGER.warn("EasyTier 界面注入失败（已忽略）: {}", t.toString());
@@ -184,98 +184,8 @@ public class ClientScreenEventHandler {
         }
     }
 
-    private void injectEditServerScreen(Screen screen, ScreenEvent.Init.Post event) {
-        injectServerEditScreenCommon(screen, event);
-    }
 
-    private void injectDirectConnectScreen(Screen screen, ScreenEvent.Init.Post event) {
-        injectServerEditScreenCommon(screen, event);
-    }
 
-    private void injectServerEditScreenCommon(Screen screen, ScreenEvent.Init.Post event) {
-        try {
-            // 软绑定：原生控件按翻译键定位，输入框按几何结构取最靠下的那个
-            List<AbstractWidget> widgets = EasyTierGuiLayout.collectWidgets(screen);
-            int cx = screen.width / 2;
-
-            AbstractWidget doneButton = EasyTierGuiLayout.findByKeys(widgets,
-                    "addServer.add", "selectServer.select", "gui.done");
-            AbstractWidget resourcePack = EasyTierGuiLayout.findByKeys(widgets, "addServer.resourcePack");
-            AbstractWidget lowestField = EasyTierGuiLayout.bottomMost(widgets, w -> w instanceof EditBox);
-
-            if (doneButton == null) {
-                doneButton = EasyTierGuiLayout.bottomMost(widgets,
-                        w -> w.getWidth() >= 100 && w.getHeight() <= 30);
-            }
-
-            int buttonW = Math.min(TOTAL_W, Math.max(120, screen.width - 40));
-            int halfW = (buttonW - HALF_GAP) / 2;
-            int x = cx - buttonW / 2;
-
-            int preferred;
-            if (resourcePack != null) {
-                preferred = EasyTierGuiLayout.below(resourcePack);
-            } else if (lowestField != null) {
-                preferred = lowestField.getY() + lowestField.getHeight() + EasyTierGuiLayout.ROW_GAP;
-            } else {
-                preferred = screen.height / 2;
-            }
-            if (doneButton != null) {
-                preferred = Math.min(preferred, EasyTierGuiLayout.above(doneButton));
-            }
-            int y = EasyTierGuiLayout.findFreeRow(widgets, preferred, x, buttonW, screen.height, widgets);
-            boolean compact = false;
-            if (y == EasyTierGuiLayout.NO_ROW) {
-                int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
-                if (spot == null) {
-                    return;
-                }
-                x = spot[0];
-                y = spot[1];
-                buttonW = EasyTierGuiLayout.COMPACT;
-                halfW = buttonW;
-                compact = true;
-            }
-
-            Button easyTierButton = Button.builder(
-                            compact ? Component.literal("ET") : EasyTierLang.buttonOpenConfig(),
-                            btn -> {
-                                if (screen.getMinecraft() != null) {
-                                    screen.getMinecraft().setScreen(new EasyTierConfigScreen(screen));
-                                }
-                            })
-                    .bounds(x, y, halfW, ROW_H)
-                    .build();
-            event.addListener(easyTierButton);
-
-            if (!compact) {
-                Button autoConnectButton = Button.builder(
-                                EasyTierLang.buttonAutoStart(),
-                                btn -> {
-                                    if (screen.getMinecraft() != null) {
-                                        screen.getMinecraft().setScreen(new EasyTierAutoStartScreen(screen));
-                                    }
-                                })
-                        .bounds(x + halfW + HALF_GAP, y, halfW, ROW_H)
-                        .build();
-                event.addListener(autoConnectButton);
-            } else {
-                easyTierButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
-                        EasyTierLang.msgAutoStartHint()));
-            }
-
-            if (!compact && (doneButton == null || y + ROW_H + 12 <= doneButton.getY() - 2)) {
-                StringWidget hint = new StringWidget(
-                        x, y + ROW_H + 2, buttonW, 10,
-                        EasyTierLang.msgAutoStartHint(),
-                        screen.getMinecraft().font);
-                event.addListener(hint);
-            }
-        } catch (Throwable t) {
-            // 注入失败绝不影响游戏
-            com.easytier.forge.lan.EasyTierForgeLan.LOGGER.warn("EasyTier 界面注入失败（已忽略）: {}", t.toString());
-        }
-    }
 
     private void injectOpenToLanScreen(Screen screen, ScreenEvent.Init.Post event) {
         try {
@@ -316,6 +226,76 @@ public class ClientScreenEventHandler {
         } catch (Throwable t) {
             // 注入失败绝不影响游戏
             com.easytier.forge.lan.EasyTierForgeLan.LOGGER.warn("EasyTier 界面注入失败（已忽略）: {}", t.toString());
+        }
+    }
+
+    /**
+     * 在"选项"界面注入 "EasyTier 联机自动启动" 按钮（打开自动连接配置页）。
+     * 软绑定：优先放在底部 Done/Back 左侧，空间不足时找空行，最后退化为角落按钮。
+     */
+    private void injectOptionsScreen(Screen screen, ScreenEvent.Init.Post event) {
+        try {
+            List<AbstractWidget> widgets = EasyTierGuiLayout.collectWidgets(screen);
+            AbstractWidget done = EasyTierGuiLayout.findByKeys(widgets, "gui.done", "gui.back");
+
+            int edge = 6;
+            int h = 20;
+            int x = edge;
+            int y = screen.height - h - edge;
+            int w = 160;
+            boolean compact = false;
+
+            if (done != null) {
+                y = done.getY();
+                int spaceLeft = done.getX() - edge - 6;
+                if (spaceLeft >= 90) {
+                    w = Math.min(160, spaceLeft);
+                } else {
+                    y = EasyTierGuiLayout.findFreeRow(widgets, screen.height - h - edge,
+                            x, 160, screen.height, widgets);
+                    if (y == EasyTierGuiLayout.NO_ROW) {
+                        int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
+                        if (spot == null) {
+                            return;
+                        }
+                        x = spot[0];
+                        y = spot[1];
+                        w = EasyTierGuiLayout.COMPACT;
+                        compact = true;
+                    }
+                }
+            } else {
+                y = EasyTierGuiLayout.findFreeRow(widgets, screen.height - h - edge,
+                        x, 160, screen.height, widgets);
+                if (y == EasyTierGuiLayout.NO_ROW) {
+                    int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
+                    if (spot == null) {
+                        return;
+                    }
+                    x = spot[0];
+                    y = spot[1];
+                    w = EasyTierGuiLayout.COMPACT;
+                    compact = true;
+                }
+            }
+
+            Button button = Button.builder(
+                            compact ? Component.literal("ET") : EasyTierLang.buttonAutoStartOptions(),
+                            btn -> {
+                                if (screen.getMinecraft() != null) {
+                                    screen.getMinecraft().setScreen(new EasyTierAutoStartScreen(screen));
+                                }
+                            })
+                    .bounds(x, y, w, h)
+                    .build();
+            if (compact) {
+                button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                        EasyTierLang.buttonAutoStartOptions()));
+            }
+            event.addListener(button);
+        } catch (Throwable t) {
+            com.easytier.forge.lan.EasyTierForgeLan.LOGGER
+                    .warn("EasyTier 选项界面注入失败（已忽略）: {}", t.toString());
         }
     }
 }

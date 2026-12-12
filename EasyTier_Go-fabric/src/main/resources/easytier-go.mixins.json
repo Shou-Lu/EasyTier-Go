@@ -6,8 +6,8 @@
   "client": [
     "GameMenuScreenMixin",
     "OpenToLanScreenMixin",
-    "AddServerScreenMixin",
-    "DirectConnectScreenMixin",
+    "MultiplayerScreenMixin",
+    "OptionsScreenMixin",
     "ConnectScreenMixin",
     "ClientConnectionMixin"
   ],

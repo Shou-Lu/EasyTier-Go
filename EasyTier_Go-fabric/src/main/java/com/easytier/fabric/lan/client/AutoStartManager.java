@@ -61,7 +61,8 @@ public final class AutoStartManager {
         }
         AutoStartConfig config = AutoStartConfig.load(service.getBaseDir());
         if (!config.enabled) {
-            service.getLogManager().info("自动启动已关闭，跳过进入多人游戏界面时的启动");
+            service.getLogManager().info("自动启动已关闭，跳过进入多人游戏界面时的启动"
+                    + "（可在 选项 → EasyTier 联机自动启动 中开启）");
             return;
         }
         if (service.isRunning()) {
@@ -76,11 +77,13 @@ public final class AutoStartManager {
         String name = config.resolveConfigName(service.getConfigManager());
         if (name.isEmpty()) {
             service.getLogManager().warn("自动启动：configs 目录下没有 TOML 配置，"
-                    + "请先在 EasyTier 联机配置界面保存一份配置");
+                    + "请先在 EasyTier 联机配置界面保存一份配置（目录: "
+                    + service.getConfigManager().getConfigsDir() + "）");
             return;
         }
         STARTING.set(true);
-        service.getLogManager().info("进入多人游戏界面，自动启动 EasyTier 配置: " + name);
+        service.getLogManager().info("进入多人游戏界面，自动启动 EasyTier 配置: " + name
+                + "（核心就绪=" + service.getProcessManager().isBinaryReady() + "）");
         service.startFromConfigAsync(name).whenComplete((ok, ex) -> {
             STARTING.set(false);
             if (ex != null) {
