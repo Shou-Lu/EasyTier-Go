@@ -236,51 +236,34 @@ public class ClientScreenEventHandler {
     private void injectOptionsScreen(Screen screen, ScreenEvent.Init.Post event) {
         try {
             List<AbstractWidget> widgets = EasyTierGuiLayout.collectWidgets(screen);
+            // 软绑定：找到原版「完成 / Done」按钮，把入口固定放在它正下方（同宽、左对齐）
             AbstractWidget done = EasyTierGuiLayout.findByKeys(widgets, "gui.done", "gui.back");
 
-            int edge = 6;
+            int gap = 4;
             int h = 20;
-            int x = edge;
-            int y = screen.height - h - edge;
-            int w = 160;
-            boolean compact = false;
-
+            int edge = 6;
+            int x;
+            int y;
+            int w;
             if (done != null) {
-                y = done.getY();
-                int spaceLeft = done.getX() - edge - 6;
-                if (spaceLeft >= 90) {
-                    w = Math.min(160, spaceLeft);
-                } else {
-                    y = EasyTierGuiLayout.findFreeRow(widgets, screen.height - h - edge,
-                            x, 160, screen.height, widgets);
-                    if (y == EasyTierGuiLayout.NO_ROW) {
-                        int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
-                        if (spot == null) {
-                            return;
-                        }
-                        x = spot[0];
-                        y = spot[1];
-                        w = EasyTierGuiLayout.COMPACT;
-                        compact = true;
-                    }
+                w = Math.max(120, done.getWidth());
+                x = done.getX() + (done.getWidth() - w) / 2;
+                y = done.getY() + done.getHeight() + gap;
+                int maxY = screen.height - h - edge;
+                if (y > maxY) {
+                    int shift = y - maxY;
+                    int newDoneY = Math.max(edge, done.getY() - shift);
+                    done.setY(newDoneY);
+                    y = newDoneY + done.getHeight() + gap;
                 }
             } else {
-                y = EasyTierGuiLayout.findFreeRow(widgets, screen.height - h - edge,
-                        x, 160, screen.height, widgets);
-                if (y == EasyTierGuiLayout.NO_ROW) {
-                    int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, screen.width, screen.height);
-                    if (spot == null) {
-                        return;
-                    }
-                    x = spot[0];
-                    y = spot[1];
-                    w = EasyTierGuiLayout.COMPACT;
-                    compact = true;
-                }
+                w = Math.min(200, Math.max(120, screen.width - 40));
+                x = (screen.width - w) / 2;
+                y = Math.max(edge, screen.height - h - edge - 24);
             }
 
             Button button = Button.builder(
-                            compact ? Component.literal("ET") : EasyTierLang.buttonAutoStartOptions(),
+                            EasyTierLang.buttonAutoStartOptions(),
                             btn -> {
                                 if (screen.getMinecraft() != null) {
                                     screen.getMinecraft().setScreen(new EasyTierAutoStartScreen(screen));
@@ -288,11 +271,9 @@ public class ClientScreenEventHandler {
                             })
                     .bounds(x, y, w, h)
                     .build();
-            if (compact) {
-                button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
-                        EasyTierLang.buttonAutoStartOptions()));
-            }
             event.addListener(button);
+            com.easytier.forge.lan.EasyTierForgeLan.LOGGER
+                    .info("EasyTier 选项界面入口已注入: {}x{} @ ({}, {})", w, h, x, y);
         } catch (Throwable t) {
             com.easytier.forge.lan.EasyTierForgeLan.LOGGER
                     .warn("EasyTier 选项界面注入失败（已忽略）: {}", t.toString());

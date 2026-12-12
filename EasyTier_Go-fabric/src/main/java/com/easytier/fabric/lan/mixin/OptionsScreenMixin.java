@@ -46,50 +46,34 @@ public abstract class OptionsScreenMixin extends Screen {
             }
 
             List<ClickableWidget> widgets = EasyTierGuiLayout.collectWidgets(this);
+            // 软绑定：找到原版「完成 / Done」按钮，把入口固定放在它正下方（同宽、左对齐）
             ClickableWidget done = EasyTierGuiLayout.findByKeys(widgets, "gui.done", "gui.back");
 
-            int x = EDGE;
-            int y = this.height - H - EDGE;
-            int w = PREFERRED_W;
-            boolean compact = false;
-
+            int gap = 4;
+            int x;
+            int y;
+            int w;
             if (done != null) {
-                y = done.getY();
-                int spaceLeft = done.getX() - EDGE - 6;
-                if (spaceLeft >= MIN_W) {
-                    w = Math.min(PREFERRED_W, spaceLeft);
-                } else {
-                    // 底部左侧空间不足：找一行空位
-                    y = EasyTierGuiLayout.findFreeRow(widgets, this.height - H - EDGE,
-                            x, PREFERRED_W, this.height, widgets);
-                    if (y == EasyTierGuiLayout.NO_ROW) {
-                        int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
-                        if (spot == null) {
-                            return;
-                        }
-                        x = spot[0];
-                        y = spot[1];
-                        w = EasyTierGuiLayout.COMPACT;
-                        compact = true;
-                    }
+                w = Math.max(120, done.getWidth());
+                x = done.getX() + (done.getWidth() - w) / 2;
+                y = done.getY() + done.getHeight() + gap;
+                int maxY = this.height - H - EDGE;
+                if (y > maxY) {
+                    // 原版「完成」通常贴屏幕底部，下方没有空间：把这一行整体上移，腾出本按钮的位置
+                    int shift = y - maxY;
+                    int newDoneY = Math.max(EDGE, done.getY() - shift);
+                    done.setY(newDoneY);
+                    y = newDoneY + done.getHeight() + gap;
                 }
             } else {
-                y = EasyTierGuiLayout.findFreeRow(widgets, this.height - H - EDGE,
-                        x, PREFERRED_W, this.height, widgets);
-                if (y == EasyTierGuiLayout.NO_ROW) {
-                    int[] spot = EasyTierGuiLayout.findCompactCorner(widgets, this.width, this.height);
-                    if (spot == null) {
-                        return;
-                    }
-                    x = spot[0];
-                    y = spot[1];
-                    w = EasyTierGuiLayout.COMPACT;
-                    compact = true;
-                }
+                // 找不到原版按钮（改了文案的整合包）：居中放在屏幕底部往上两行的位置
+                w = Math.min(200, Math.max(120, this.width - 40));
+                x = (this.width - w) / 2;
+                y = Math.max(EDGE, this.height - H - EDGE - 24);
             }
 
             ButtonWidget button = ButtonWidget.builder(
-                            compact ? Text.literal("ET") : EasyTierLang.buttonAutoStartOptions(),
+                            EasyTierLang.buttonAutoStartOptions(),
                             btn -> {
                                 if (this.client != null) {
                                     this.client.setScreen(new EasyTierAutoStartScreen(this));
@@ -97,11 +81,9 @@ public abstract class OptionsScreenMixin extends Screen {
                             })
                     .dimensions(x, y, w, H)
                     .build();
-            if (compact) {
-                button.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(
-                        EasyTierLang.buttonAutoStartOptions()));
-            }
             this.addDrawableChild(button);
+            com.easytier.fabric.lan.EasyTierFabricLan.LOGGER
+                    .info("EasyTier 选项界面入口已注入: {}x{} @ ({}, {})", w, H, x, y);
         } catch (Throwable t) {
             com.easytier.fabric.lan.EasyTierFabricLan.LOGGER
                     .warn("EasyTier 选项界面注入失败（已忽略）: {}", t.toString());
