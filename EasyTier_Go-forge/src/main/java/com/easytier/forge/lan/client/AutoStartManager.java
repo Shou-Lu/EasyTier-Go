@@ -87,9 +87,20 @@ public final class AutoStartManager {
             if (ex != null) {
                 service.getLogManager().warn("自动启动失败: " + ex.getMessage());
             } else if (Boolean.TRUE.equals(ok)) {
-                service.getLogManager().info("自动启动完成: " + name);
+                service.getLogManager().info("自动启动完成: " + name
+                        + "（等待虚拟 IP 就绪后再刷新服务器列表）");
                 service.refreshPeerIpsAsync();
-                refreshMultiplayerListIfVisible();
+                // 进程启动 ≠ 网络就绪：等虚拟 IP 拿到后再刷新列表，否则刷新后的 ping 仍然会失败
+                Thread readyWatcher = new Thread(() -> {
+                    boolean ready = service.awaitReady(30000L);
+                    service.getLogManager().info("EasyTier 就绪=" + ready
+                            + "，虚拟 IP=" + service.getVirtualIp());
+                    if (ready) {
+                        refreshMultiplayerListIfVisible();
+                    }
+                }, "easytier-ready-refresh");
+                readyWatcher.setDaemon(true);
+                readyWatcher.start();
             } else {
                 service.getLogManager().warn("自动启动失败，请查看日志或手动在配置界面启动");
             }

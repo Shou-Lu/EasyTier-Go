@@ -615,6 +615,37 @@ public class EasyTierService {
     }
 
     /**
+     * 等待 EasyTier 真正就绪（进程运行 + 已分配到虚拟 IP）。
+     *
+     * 进程启动成功并不代表网络可用：DHCP 分配虚拟 IP 通常还要 3~8 秒。
+     * 在建立端口转发、刷新服务器列表前应先等这个条件成立。
+     *
+     * @param timeoutMs 最长等待毫秒数
+     * @return true 表示已就绪
+     */
+    public boolean awaitReady(long timeoutMs) {
+        long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMs);
+        while (System.currentTimeMillis() < deadline) {
+            if (isRunning()) {
+                String ip = getVirtualIp();
+                if (ip != null && !ip.isEmpty()) {
+                    return true;
+                }
+            } else if (!isStartPending()) {
+                // 进程没起来也没有启动中的任务，没必要继续等
+                return false;
+            }
+            try {
+                Thread.sleep(200L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return isRunning() && getVirtualIp() != null && !getVirtualIp().isEmpty();
+    }
+
+    /**
      * 是否运行中
      */
     public boolean isRunning() {

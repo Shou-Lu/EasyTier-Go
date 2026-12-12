@@ -175,6 +175,14 @@ public final class EasyTierTunnelManager {
         if (!isKnownVirtualIp(service, host) && !isVirtualNetworkCandidate(host)) {
             return null;
         }
+        // 进程刚起但虚拟 IP 尚未分配时，转发一定失败：先等网络就绪（最多 12 秒）。
+        // 服务器列表 ping 运行在独立线程上，这里的等待不会卡住渲染。
+        if (service.getVirtualIp() == null || service.getVirtualIp().isEmpty()) {
+            if (!service.awaitReady(12000L)) {
+                service.getLogManager().info("EasyTier 尚未就绪，本次跳过本地转发（等待刷新后重试）");
+                return null;
+            }
+        }
         Tunnel existing = getExisting(host, port);
         if (existing != null) {
             return existing;
