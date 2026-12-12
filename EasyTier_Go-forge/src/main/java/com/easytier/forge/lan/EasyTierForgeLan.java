@@ -48,6 +48,13 @@ public class EasyTierForgeLan {
 
         PlatformDetector.detect();
 
+        // 自检：虚拟 IP 识别正则一旦写坏，所有转发都会被静默跳过（曾经踩过这个坑）
+        if (com.easytier.forge.lan.client.EasyTierTunnelManager.selfTest()) {
+            LOGGER.info("EasyTier 自检通过：虚拟 IP 识别正常");
+        } else {
+            LOGGER.error("EasyTier 自检失败：虚拟 IP 识别异常，虚拟 IP 转发将不可用！");
+        }
+
         Path gameDir = getConfigDir();
         EasyTierService service = EasyTierService.getInstance(gameDir);
         service.getLogManager().info("EasyTier Forge LAN 初始化，平台: "

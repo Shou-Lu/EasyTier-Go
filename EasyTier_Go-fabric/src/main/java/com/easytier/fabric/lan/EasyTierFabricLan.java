@@ -32,6 +32,13 @@ public class EasyTierFabricLan implements ModInitializer {
         // 最早期执行平台探测
         PlatformDetector.detect();
 
+        // 自检：虚拟 IP 识别正则一旦写坏，所有转发都会被静默跳过
+        if (com.easytier.fabric.lan.client.EasyTierTunnelManager.selfTest()) {
+            LOGGER.info("EasyTier 自检通过：虚拟 IP 识别正常");
+        } else {
+            LOGGER.error("EasyTier 自检失败：虚拟 IP 识别异常，虚拟 IP 转发将不可用！");
+        }
+
         // 初始化服务（使用运行目录下的 config/easytier-go）
         Path gameDir = Paths.get("").toAbsolutePath().resolve("config").resolve("easytier-go");
         EasyTierService service = EasyTierService.getInstance(gameDir);

@@ -34,8 +34,8 @@ public final class EasyTierTunnelManager {
     private static final Pattern EASYTIER_VIRTUAL_IP = Pattern.compile("^10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$");
 
     private static final Pattern IPV4_PATTERN = Pattern.compile(
-            "^((25[0-5]|2[0-4]\\\\d|1\\\\d\\\\d|[1-9]?\\\\d)\\\\.){3}"
-                    + "(25[0-5]|2[0-4]\\\\d|1\\\\d\\\\d|[1-9]?\\\\d)$");
+            "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}"
+                    + "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$");
 
     private static final long WAIT_VIRTUAL_IP_MS = 20000L;
     private static final long WAIT_PEER_MS = 20000L;
@@ -117,6 +117,19 @@ public final class EasyTierTunnelManager {
                 || "::1".equals(h) || "0.0.0.0".equals(h) || h.startsWith("127.");
     }
 
+    /**
+     * 启动自检：确认虚拟 IP 识别正则没有被写坏。
+     * （曾经出现过正则被过度转义导致 isIpv4 恒为 false、所有转发都被跳过的问题。）
+     */
+    public static boolean selfTest() {
+        return isIpv4("10.126.126.1")
+                && isIpv4("127.0.0.1")
+                && isVirtualNetworkCandidate("10.126.126.1")
+                && !isIpv4("example.com")
+                && !isIpv4("10.1.1")
+                && !isIpv4("");
+    }
+
     public static boolean isIpv4(String host) {
         return host != null && IPV4_PATTERN.matcher(host.trim()).matches();
     }
@@ -169,17 +182,20 @@ public final class EasyTierTunnelManager {
      * 这样服务器列表 ping 可以在目标上线后立即恢复正常。
      */
     public static Tunnel ensureForExistingNetwork(EasyTierService service, String host, int port) {
-        if (service == null || isLoopback(host) || !isIpv4(host) || !service.isRunning()) {
+        if (service == null || isLoopback(host) || !isIpv4(host)) {
             return null;
         }
         if (!isKnownVirtualIp(service, host) && !isVirtualNetworkCandidate(host)) {
             return null;
         }
-        // 进程刚起但虚拟 IP 尚未分配时，转发一定失败：先等网络就绪（最多 12 秒）。
-        // 服务器列表 ping 运行在独立线程上，这里的等待不会卡住渲染。
-        if (service.getVirtualIp() == null || service.getVirtualIp().isEmpty()) {
-            if (!service.awaitReady(12000L)) {
-                service.getLogManager().info("EasyTier 尚未就绪，本次跳过本地转发（等待刷新后重试）");
+        // 进程可能刚起步（甚至还没起来）或虚拟 IP 尚未分配，此时建转发必然失败。
+        // 先等网络真正就绪；若本来就没在启动，awaitReady 会立刻返回 false，不会拖慢普通直连。
+        if (!service.isRunning()
+                || service.getVirtualIp() == null
+                || service.getVirtualIp().isEmpty()) {
+            if (!service.awaitReady(15000L)) {
+                service.getLogManager().info("EasyTier 尚未就绪（运行=" + service.isRunning()
+                        + "），本次跳过本地转发，改为直连");
                 return null;
             }
         }
